@@ -1,19 +1,44 @@
+# Core Web Framework
 fastapi>=0.104.1
 uvicorn[standard]>=0.24.0
 python-multipart>=0.0.9
+
+# Template Engine
 jinja2>=3.1.2
+
+# HTTP and Web Scraping
 requests>=2.31.0
 beautifulsoup4>=4.12.2
+
+# Environment and Configuration
 python-dotenv>=1.0.0
+
+# AI/ML Integration
 openai>=1.86.0
+
+# Database Drivers
 neo4j>=5.25.0
+
+# Document Processing
 python-docx>=1.1.0
 pypdf>=5.1.0,<6.0.0
 pdfminer.six>=20221105
 mammoth>=1.6.0
+
+# Vector Database
 pymilvus>=2.3.0
-sentence-transformers>=2.2.0,<2.17.0
-huggingface-hub>=0.16.0,<0.20.0
-transformers>=4.20.0,<4.37.0
+
+# Machine Learning and Embeddings
+sentence-transformers>=2.2.0
+huggingface-hub>=0.16.0
+transformers>=4.20.0
 numpy>=1.21.0
+
+# Async Support
 anyio>=4.5.0
+
+# Additional Dependencies for Enhanced Functionality
+# These are optional but recommended for production use
+redis>=4.5.0  # For caching (optional)
+celery>=5.3.0  # For background tasks (optional)
+prometheus-client>=0.17.0  # For metrics (optional)
