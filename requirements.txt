@@ -36,9 +36,3 @@ numpy>=1.21.0
 
 # Async Support
 anyio>=4.5.0
-
-# Additional Dependencies for Enhanced Functionality
-# These are optional but recommended for production use
-redis>=4.5.0  # For caching (optional)
-celery>=5.3.0  # For background tasks (optional)
-prometheus-client>=0.17.0  # For metrics (optional)
