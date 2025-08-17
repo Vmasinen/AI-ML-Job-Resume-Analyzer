@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI-Powered Job & Resume Analyzer</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      color: #1f2937;
+      line-height: 1.6;
+    }
+    
+    .container { 
+      max-width: 1200px; 
+      margin: 0 auto; 
+      padding: 24px 16px; 
+    }
+    
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+      color: white;
+    }
+    
+    .header h1 {
+      font-size: 2.5rem;
+      font-weight: 700;
+      margin: 0 0 8px 0;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .header p {
+      font-size: 1.1rem;
+      opacity: 0.9;
+      margin: 0;
+      font-weight: 300;
+    }
+    
+    .card { 
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+    }
+    
+    .card h3 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin: 0 0 20px 0;
+      color: #1f2937;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .row { 
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+    
+    .col { 
+      display: flex;
+      flex-direction: column;
+    }
+    
+    label { 
+      display: block; 
+      font-weight: 500; 
+      margin-bottom: 8px;
+      color: #374151;
+      font-size: 0.9rem;
+    }
+    
+    input[type="text"], 
+    input[type="file"] { 
+      width: 100%; 
+      padding: 12px 16px; 
+      border-radius: 8px; 
+      border: 2px solid #e5e7eb;
+      font-size: 0.95rem;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      background: white;
+    }
+    
+    input[type="text"]:focus,
+    input[type="file"]:focus {
+      outline: none;
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+    
+    button { 
+      background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+      color: white; 
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-weight: 500;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+    }
+    
+    button:hover { 
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(59, 130, 246, 0.4);
+    }
+    
+    button:disabled { 
+      background: #9ca3af;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+    
+    .muted { 
+      color: #6b7280; 
+      font-size: 0.9em;
+      margin-top: 8px;
+    }
+    
+    .pill { 
+      display: inline-block; 
+      padding: 6px 12px; 
+      background: #eef2ff; 
+      color: #3730a3; 
+      border-radius: 20px; 
+      margin: 2px 4px 2px 0; 
+      font-size: 0.85rem;
+      font-weight: 500;
+      border: 1px solid #e0e7ff;
+    }
+    
+    .pill.matched {
+      background: #ecfdf5;
+      color: #065f46;
+      border-color: #d1fae5;
+    }
+    
+    .pill.missing {
+      background: #fef2f2;
+      color: #dc2626;
+      border-color: #fecaca;
+    }
+    
+    .pill.tech {
+      background: #dbeafe;
+      color: #1e40af;
+      border-color: #bfdbfe;
+    }
+    
+    .pill.feature {
+      background: #f0f9ff;
+      color: #0c4a6e;
+      border-color: #bae6fd;
+    }
+    
+    .result-section {
+      margin: 24px 0;
+      padding: 20px;
+      background: #f8fafc;
+      border-radius: 12px;
+      border-left: 4px solid #3b82f6;
+    }
+    
+    .result-section h4 {
+      margin: 0 0 16px 0;
+      color: #1f2937;
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+    
+    .match-score {
+      display: inline-block;
+      padding: 8px 16px;
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: white;
+      border-radius: 20px;
+      font-weight: 600;
+      font-size: 1.1rem;
+      margin-bottom: 16px;
+    }
+    
+    .bootcamp-card {
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 20px;
+      margin: 16px 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    
+    .bootcamp-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    }
+    
+    .bootcamp-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 16px;
+    }
+    
+    .bootcamp-title {
+      font-size: 1.3rem;
+      font-weight: 600;
+      color: #1f2937;
+      margin: 0;
+    }
+    
+    .match-badge {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: white;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    
+    .bootcamp-description {
+      color: #6b7280;
+      font-size: 0.95rem;
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+    
+    .bootcamp-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    
+    .bootcamp-mini-card {
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 16px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    
+    .bootcamp-mini-card:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    
+    .bootcamp-mini-card h6 {
+      margin: 0 0 8px 0;
+      color: #374151;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+      background: #f8fafc;
+      border-radius: 12px;
+      border: 2px dashed #d1d5db;
+    }
+    
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid #e5e7eb;
+      border-top: 3px solid #3b82f6;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-right: 16px;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .loading-text {
+      color: #374151;
+      font-weight: 500;
+      font-size: 1.1rem;
+    }
+    
+    .progress-steps {
+      margin-top: 16px;
+      font-size: 0.9em;
+      color: #6b7280;
+    }
+    
+    .step {
+      margin: 6px 0;
+      padding: 4px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .step.completed {
+      color: #059669;
+    }
+    
+    .step.current {
+      color: #3b82f6;
+      font-weight: 500;
+    }
+    
+    .step-icon {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+    }
+    
+    .step.completed .step-icon {
+      background: #10b981;
+      color: white;
+    }
+    
+    .step.current .step-icon {
+      background: #3b82f6;
+      color: white;
+    }
+    
+    .no-recommendations {
+      text-align: center;
+      padding: 40px 20px;
+      color: #6b7280;
+      background: #f9fafb;
+      border-radius: 12px;
+      border: 2px dashed #d1d5db;
+    }
+    
+    .no-recommendations h4 {
+      margin: 0 0 8px 0;
+      color: #374151;
+    }
+    
+    .no-recommendations p {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+    
+    .learn-more-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #3b82f6;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: color 0.2s ease;
+    }
+    
+    .learn-more-btn:hover {
+      color: #1d4ed8;
+    }
+    
+    .curriculum-list {
+      margin: 8px 0;
+      padding-left: 20px;
+    }
+    
+    .curriculum-list li {
+      font-size: 0.9em;
+      color: #374151;
+      margin: 4px 0;
+    }
+    
+    @media (max-width: 768px) {
+      .container {
+        padding: 16px 12px;
+      }
+      
+      .header h1 {
+        font-size: 2rem;
+      }
+      
+      .card {
+        padding: 20px 16px;
+      }
+      
+      .row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🎯 AI-Powered Job & Resume Analyzer</h1>
+      <p>Analyze job requirements against your resume and get personalized bootcamp recommendations</p>
+    </div>
+
+    <div class="card" id="resumeAnalyzerSection">
+      <h3>📊 Analyze Job vs Resume</h3>
+      <form id="analyzeForm">
+        <div class="row">
+          <div class="col">
+            <label for="job_link">Job Link</label>
+            <input type="text" id="job_link" name="job_link" placeholder="https://..." required />
+          </div>
+          <div class="col">
+            <label for="resume_file">Resume (.pdf or .docx)</label>
+            <input type="file" id="resume_file" name="resume_file" accept=".pdf,.docx" required />
+          </div>
+        </div>
+         <div class="row">
+           <div class="col">
+             <label for="email">Email Address</label>
+             <input type="email" id="email" name="email" placeholder="your.email@example.com" required />
+             <div class="muted">Detailed analysis will be sent to this email address</div>
+           </div>
+         </div>
+        <div style="margin-top: 16px;">
+          <button type="submit">🚀 Start Analysis</button>
+        </div>
+      </form>
+      <div id="analyzeResult" style="margin-top: 20px;"></div>
+    </div>
+
+    <div class="card">
+                 <h3>🤖 Job Market AI Assistant</h3>
+         <div style="margin-bottom: 16px;">
+           <p style="color: #6b7280; margin: 0;">Ask questions about job market trends, skills in demand, companies hiring, and career insights. This assistant provides general career advice and job market analysis only.</p>
+         </div>
+        
+                 <div id="chatContainer" style="max-height: 400px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; background: #f9fafb; margin-bottom: 16px;">
+           <div id="chatMessages">
+             <div style="text-align: center; color: #6b7280; font-style: italic;">
+               Start a conversation by asking a question below...
+             </div>
+           </div>
+         </div>
+         
+         <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 12px; margin-bottom: 16px; font-size: 0.9em;">
+           <div style="color: #0c4a6e; font-weight: 500; margin-bottom: 4px;">🔒 Privacy & Security Notice:</div>
+           <div style="color: #0c4a6e; font-size: 0.85em;">
+             This assistant provides general job market insights and career advice only. It does not collect, store, or process personal information. 
+             All responses are based on aggregated job market data from our knowledge graph.
+           </div>
+         </div>
+        
+      <form id="queryForm">
+        <div class="row">
+            <div class="col" style="flex: 1;">
+              <input type="text" id="userQuestion" name="userQuestion" placeholder="e.g., Which companies hire data engineers with Python and Spark skills?" style="width: 100%;" />
+          </div>
+            <div class="col" style="flex: 0 0 auto;">
+              <button type="submit" style="width: 100%;">🚀 Ask</button>
+          </div>
+        </div>
+                     <div style="margin-top: 8px;">
+             <div class="muted">Try questions like: "What skills are most in demand for data engineers?", "Which companies offer remote jobs?", "What's the typical skill set for a senior data scientist?", "What bootcamps teach Python and SQL?", "Which locations have the most tech jobs?", "Can you analyze my resume?"</div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const analyzeForm = document.getElementById('analyzeForm');
+    const analyzeResult = document.getElementById('analyzeResult');
+    analyzeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      // Disable the form during analysis
+      const submitBtn = analyzeForm.querySelector('button[type="submit"]');
+      const originalBtnText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = '⏳ Analyzing...';
+      
+      // Show loading state with progress steps
+      analyzeResult.innerHTML = `
+        <div class="loading">
+          <div class="spinner"></div>
+          <div>
+            <div class="loading-text">Analysis in Progress...</div>
+            <div class="progress-steps">
+              <div class="step current">
+                <div class="step-icon">1</div>
+                📄 Extracting job details from URL...
+              </div>
+              <div class="step">
+                <div class="step-icon">2</div>
+                📋 Parsing resume content...
+              </div>
+              <div class="step">
+                <div class="step-icon">3</div>
+                🔍 Analyzing skill matches...
+              </div>
+              <div class="step">
+                <div class="step-icon">4</div>
+                🎓 Finding bootcamp recommendations...
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      
+      try {
+        const fd = new FormData(analyzeForm);
+        const resp = await fetch('/api/graph/analyze', { method: 'POST', body: fd });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Request failed');
+        
+        // Re-enable the form
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
+        
+                 // Build the result HTML - Basic Analysis
+         let resultHTML = `
+           <div class="result-section">
+             <h4>${data.email_sent ? '📧 Email Sent Successfully!' : '⚠️ Email Configuration Issue'}</h4>
+             <div style="color: ${data.email_sent ? '#059669' : '#dc2626'}; font-weight: 500; margin-bottom: 16px;">
+               ${data.email_sent ? '✅ Detailed analysis has been sent to:' : '❌ Could not send email to:'} <strong>${data.email || document.getElementById('email').value}</strong>
+             </div>
+             <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 16px; margin-bottom: 16px;">
+               <p style="margin: 0; color: #0c4a6e;">
+                 📬 Check your email for comprehensive analysis including:
+               </p>
+               <ul style="margin: 8px 0 0 20px; color: #0c4a6e;">
+                 <li>Complete job and resume analysis</li>
+                 <li>Detailed skill matching breakdown</li>
+                 <li>Personalized bootcamp recommendations</li>
+                 <li>Actionable improvement suggestions</li>
+               </ul>
+             </div>
+           </div>
+           
+           <div class="result-section">
+             <h4>📋 Quick Summary</h4>
+             <div style="margin-bottom: 12px;">
+               <strong>Job:</strong> ${data.job.title || 'Unknown'} at ${data.job.company || 'Unknown'}
+             </div>
+             <div style="margin-bottom: 12px;">
+               <strong>Location:</strong> ${data.job.location || 'Not specified'}
+             </div>
+             <div style="margin-bottom: 12px;">
+               <strong>Resume:</strong> ${data.resume.filename || 'Unknown file'}
+             </div>
+           </div>
+           
+                       <div class="result-section">
+              <h4>🎯 Match Score</h4>
+              <div class="match-score">${data.match.score}% Match</div>
+              <div style="margin: 12px 0;">
+                <strong>✅ Matched Skills:</strong> ${data.match.matched.length} skills
+                ${data.match.exact_matches ? `<br><small style="color: #059669;">• Exact matches: ${data.match.exact_matches.join(', ')}</small>` : ''}
+                ${data.match.partial_matches && data.match.partial_matches.length > 0 ? `<br><small style="color: #d97706;">• Partial matches: ${data.match.partial_matches.join(', ')}</small>` : ''}
+                ${data.match.synonym_matches && data.match.synonym_matches.length > 0 ? `<br><small style="color: #7c3aed;">• Synonym matches: ${data.match.synonym_matches.join(', ')}</small>` : ''}
+              </div>
+              <div style="margin: 12px 0;">
+                <strong>❌ Missing Skills:</strong> ${data.match.missing.length} skills
+                ${data.match.missing.length > 0 ? `<br><small style="color: #dc2626;">• ${data.match.missing.join(', ')}</small>` : ''}
+          </div>
+              <div style="margin-top: 16px; color: #6b7280; font-size: 0.9em;">
+                💡 Detailed skill breakdown and recommendations available in your email
+          </div>
+          </div>
+        `;
+        
+                          // Note: Detailed bootcamp recommendations are sent via email
+        
+        analyzeResult.innerHTML = resultHTML;
+      } catch (err) {
+        // Re-enable the form on error too
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
+        analyzeResult.innerHTML = `<div style='color: #dc2626; padding: 16px; background: #fef2f2; border-radius: 8px; border: 1px solid #fecaca;'>❌ Error: ${err.message}</div>`;
+      }
+    });
+
+    const queryForm = document.getElementById('queryForm');
+     const chatMessages = document.getElementById('chatMessages');
+     const chatContainer = document.getElementById('chatContainer');
+     
+    queryForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+       
+       const userQuestion = document.getElementById('userQuestion').value.trim();
+       if (!userQuestion) return;
+       
+       // Disable the form during processing
+       const submitBtn = queryForm.querySelector('button[type="submit"]');
+       const originalBtnText = submitBtn.textContent;
+       submitBtn.disabled = true;
+       submitBtn.textContent = '⏳ Thinking...';
+       
+       // Clear the initial message if it exists
+       if (chatMessages.children.length === 1 && chatMessages.children[0].textContent.includes('Start a conversation')) {
+         chatMessages.innerHTML = '';
+       }
+       
+       // Add user message
+       const userMessageDiv = document.createElement('div');
+       userMessageDiv.style.cssText = 'margin-bottom: 16px; text-align: right;';
+       userMessageDiv.innerHTML = `
+         <div style="display: inline-block; background: #3b82f6; color: white; padding: 12px 16px; border-radius: 18px; max-width: 80%; text-align: left;">
+           <div style="font-weight: 500; margin-bottom: 4px;">You</div>
+           <div>${userQuestion}</div>
+         </div>
+       `;
+       chatMessages.appendChild(userMessageDiv);
+       
+       // Add AI thinking message
+       const thinkingDiv = document.createElement('div');
+       thinkingDiv.style.cssText = 'margin-bottom: 16px; text-align: left;';
+       thinkingDiv.innerHTML = `
+         <div style="display: inline-block; background: #f3f4f6; color: #374151; padding: 12px 16px; border-radius: 18px; max-width: 80%;">
+           <div style="font-weight: 500; margin-bottom: 4px; color: #667eea;">🤖 AI Assistant</div>
+           <div style="display: flex; align-items: center; gap: 8px;">
+             <div class="spinner" style="width: 16px; height: 16px; border: 2px solid #e5e7eb; border-top: 2px solid #3b82f6;"></div>
+             <span>🔍 Searching Graph + Vector databases...</span>
+           </div>
+           <div style="margin-top: 8px; font-size: 0.9em; color: #6b7280;">
+             <div>📊 Graph: Querying Neo4j knowledge base...</div>
+             <div>🔍 Vector: Searching semantic similarities...</div>
+             <div>🔄 Combining and re-ranking results...</div>
+           </div>
+         </div>
+       `;
+       chatMessages.appendChild(thinkingDiv);
+       
+       // Scroll to bottom
+       chatContainer.scrollTop = chatContainer.scrollHeight;
+       
+       try {
+        const payload = {
+           question: userQuestion
+        };
+         const resp = await fetch('/api/graph/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Request failed');
+         
+         // Remove thinking message
+         chatMessages.removeChild(thinkingDiv);
+         
+                   // Add AI response
+          const aiMessageDiv = document.createElement('div');
+          aiMessageDiv.style.cssText = 'margin-bottom: 16px; text-align: left;';
+          
+          // Check if this is a resume redirect message
+          const isResumeRedirect = data.response.includes('resume') || data.response.includes('Resume') || data.response.includes('upload') || data.response.includes('job link');
+          const messageStyle = isResumeRedirect ? 
+            'background: #f0f9ff; border: 2px solid #3b82f6; color: #0c4a6e;' : 
+            'background: #f3f4f6; color: #374151;';
+          
+          aiMessageDiv.innerHTML = `
+            <div style="display: inline-block; ${messageStyle} padding: 12px 16px; border-radius: 18px; max-width: 80%;">
+              <div style="font-weight: 500; margin-bottom: 8px; color: ${isResumeRedirect ? '#1d4ed8' : '#667eea'};">${isResumeRedirect ? '📋 Resume Analysis Guide' : '🤖 AI Assistant'}</div>
+              <div style="line-height: 1.5; white-space: pre-line;">${data.response}</div>
+              ${isResumeRedirect ? `
+                <div style="margin-top: 12px; padding-top: 8px; border-top: 1px solid #e5e7eb;">
+                  <div style="background: #dbeafe; border: 1px solid #93c5fd; border-radius: 6px; padding: 8px; margin-top: 8px;">
+                    <div style="font-size: 0.9em; color: #1e40af; font-weight: 500; margin-bottom: 4px;">🚀 Ready to analyze your resume?</div>
+                    <button onclick="scrollToResumeSection()" style="background: #3b82f6; color: white; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.85em; cursor: pointer; margin-top: 4px;">
+                      📊 Go to Resume Analyzer
+                    </button>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+         chatMessages.appendChild(aiMessageDiv);
+         
+         // Clear input
+         document.getElementById('userQuestion').value = '';
+         
+      } catch (err) {
+         // Remove thinking message
+         chatMessages.removeChild(thinkingDiv);
+         
+         // Add error message
+         const errorDiv = document.createElement('div');
+         errorDiv.style.cssText = 'margin-bottom: 16px; text-align: left;';
+         errorDiv.innerHTML = `
+           <div style="display: inline-block; background: #fef2f2; color: #dc2626; padding: 12px 16px; border-radius: 18px; max-width: 80%;">
+             <div style="font-weight: 500; margin-bottom: 4px; color: #dc2626;">❌ Error</div>
+             <div>${err.message}</div>
+           </div>
+         `;
+         chatMessages.appendChild(errorDiv);
+       } finally {
+         // Re-enable the form
+         submitBtn.disabled = false;
+         submitBtn.textContent = originalBtnText;
+         
+                 // Scroll to bottom
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      }
+    });
+    
+    // Function to scroll to resume analyzer section
+    function scrollToResumeSection() {
+      const resumeSection = document.getElementById('resumeAnalyzerSection');
+      if (resumeSection) {
+        resumeSection.scrollIntoView({ 
+          behavior: 'smooth', 
+          block: 'start' 
+        });
+        // Add a subtle highlight effect
+        resumeSection.style.boxShadow = '0 0 20px rgba(59, 130, 246, 0.3)';
+        setTimeout(() => {
+          resumeSection.style.boxShadow = '';
+        }, 2000);
+      }
+    }
+  </script>
+</body>
+</html>
+
+
+

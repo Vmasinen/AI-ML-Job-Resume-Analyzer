@@ -3,112 +3,688 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ChatGPT RAG Chat</title>
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/style.css') }}">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <title>AI Powered Job and Resume Analysis</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 2.5em;
+            font-weight: 300;
+        }
+        
+        .header p {
+            margin: 10px 0 0 0;
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+        
+        .form-content {
+            padding: 30px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #495057;
+        }
+        
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+            box-sizing: border-box;
+        }
+        
+        .form-group input:focus, .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .required {
+            color: #dc3545;
+            font-weight: bold;
+        }
+        
+        .optional {
+            color: #6c757d;
+            font-style: italic;
+        }
+        
+        .submit-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+        
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+        
+        .submit-btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .results {
+            margin-top: 30px;
+            padding: 30px;
+            background: #f8f9fa;
+            border-radius: 15px;
+            border-left: 6px solid #667eea;
+            text-align: center;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #667eea;
+        }
+        
+        .loading .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 6px solid #dc3545;
+            margin-top: 20px;
+            text-align: left;
+        }
+        
+        .success {
+            background: #d4edda;
+            color: #155724;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 6px solid #28a745;
+            margin-top: 20px;
+            text-align: left;
+        }
+        
+        .match-score {
+            font-size: 4em;
+            font-weight: bold;
+            color: #667eea;
+            margin: 20px 0;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .score-label {
+            font-size: 1.2em;
+            color: #6c757d;
+            margin-bottom: 20px;
+        }
+        
+        .advice-box {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            margin: 20px 0;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            border-left: 5px solid #28a745;
+        }
+        
+        .advice-box.apply {
+            border-left-color: #28a745;
+        }
+        
+        .advice-box.skill-up {
+            border-left-color: #ffc107;
+        }
+        
+        .advice-title {
+            font-size: 1.5em;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        .advice-message {
+            font-size: 1.1em;
+            line-height: 1.6;
+            color: #555;
+        }
+        
+        .email-note {
+            background: #e8f4fd;
+            color: #0c5460;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #17a2b8;
+            margin-top: 20px;
+            font-size: 0.95em;
+        }
+        
+        .validation-error {
+            color: #dc3545;
+            font-size: 14px;
+            margin-top: 5px;
+            display: none;
+        }
+        
+        .status-alert {
+            background: #fff3cd;
+            color: #856404;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #ffeeba;
+            margin-top: 20px;
+            font-size: 0.95em;
+            font-weight: bold;
+        }
+        
+        .missing-keywords-alert {
+            background: #fdf7f7;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 10px;
+            border-left: 4px solid #f5c6cb;
+            margin-top: 20px;
+            font-size: 0.95em;
+            font-weight: bold;
+        }
+
+        .keyword-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+            margin-top: 10px;
+        }
+
+        .keyword-tag {
+            background-color: #f0f0f0;
+            color: #333;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.9em;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        
+        .keyword-tag.matched {
+            background-color: #e8f5e8;
+            color: #198754;
+        }
+        
+        .resume-input-container {
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            overflow: hidden;
+            padding: 15px;
+        }
+        
+        .resume-input-container textarea {
+            width: 100%;
+            min-height: 200px;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-family: inherit;
+            font-size: 14px;
+            resize: vertical;
+            margin-bottom: 15px;
+        }
+        
+        .file-upload-section {
+            border-top: 1px solid #eee;
+            padding-top: 15px;
+        }
+        
+        .file-upload-label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #666;
+        }
+        
+        .file-help {
+            display: block;
+            margin-top: 5px;
+            color: #888;
+            font-size: 12px;
+            font-style: italic;
+        }
+        
+        .resume-input-container input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 2px dashed #dee2e6;
+            border-radius: 6px;
+            background: #f8f9fa;
+            cursor: pointer;
+            transition: border-color 0.3s ease;
+        }
+        
+        .resume-input-container input[type="file"]:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+        
+        .file-info {
+            margin-top: 10px;
+            padding: 8px 12px;
+            background: #e8f4fd;
+            color: #0c5460;
+            border-radius: 6px;
+            font-size: 14px;
+            display: none;
+        }
+        
+        .file-info.show {
+            display: block;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                margin: 10px;
+                border-radius: 10px;
+            }
+            
+            .header {
+                padding: 20px;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+            
+            .tab-content {
+                padding: 20px;
+            }
+            
+            .match-score {
+                font-size: 3em;
+            }
+        }
+    </style>
 </head>
 <body>
     <div class="container">
-        <header class="header">
-            <div class="header-content">
-                <h1><i class="fas fa-robot"></i> ChatGPT RAG Chat</h1>
-                <p>Powered by OpenAI GPT and Milvus Vector Database</p>
-            </div>
-        </header>
+        <div class="header">
+            <h1>🤖 AI Powered Job and Resume Analysis</h1>
+            <p>Intelligent matching between job requirements and candidate profiles</p>
+        </div>
+        
+        <!-- Job Analysis Form -->
+        <div class="form-content">
+            <form id="jobLinkForm">
+                <div class="form-group">
+                    <label for="jobDescription">Job Description</label>
+                    <textarea id="jobDescription" name="jobDescription" rows="8" placeholder="Paste the complete job description here..."></textarea>
+                    <div class="validation-error" id="jobDescriptionError">Please provide a job description or a job link</div>
+                </div>
 
-        <main class="main-content">
-            <div class="chat-container">
-                <div class="chat-messages" id="chatMessages">
-                    <div class="message system-message">
-                        <div class="message-content">
-                            <i class="fas fa-info-circle"></i>
-                            Welcome! I'm your AI assistant powered by ChatGPT and enhanced with RAG (Retrieval-Augmented Generation). 
-                            I can help you with questions and provide context-aware responses using the knowledge base.
+                <div class="form-group">
+                    <label for="jobLinkInput">Job Link (optional)</label>
+                    <input type="url" id="jobLinkInput" name="jobLinkInput" placeholder="https://example.com/job-posting">
+                    <small class="file-help">If provided, we will scrape the job description from this link.</small>
+                </div>
+                
+
+                
+				<div class="form-group">
+					<label for="resumeFileLink">Resume (.docx or .pdf) <span class="required">*</span></label>
+					<div class="resume-input-container">
+						<div class="file-upload-section">
+							<label for="resumeFileLink" class="file-upload-label">Upload your resume file:</label>
+							<input type="file" id="resumeFileLink" name="resumeFileLink" accept=".docx,.pdf">
+							<div class="file-info" id="fileInfoLink"></div>
+							<small class="file-help">Accepted formats: .docx, .pdf. If your resume is image-based, we will OCR it automatically (install Tesseract for best results).</small>
+						</div>
+					</div>
+					<div class="validation-error" id="resumeInputError">Please upload your resume (.docx or .pdf)</div>
+				</div>
+                
+                <div class="form-group">
+                    <label for="emailLink">Email <span class="required">*</span></label>
+                    <input type="email" id="emailLink" name="emailLink" placeholder="Enter email address for analysis report" required>
+                    <div class="validation-error" id="emailLinkError">Valid email address is required</div>
+                </div>
+                
+                <button type="submit" class="submit-btn" id="submitJobLink">Analyze Job & Resume</button>
+            </form>
+        </div>
+        
+        <div id="results"></div>
+    </div>
+
+    <script>
+        function switchTab(tabName) {
+            // Single tab - no switching needed
+            // This function is kept for compatibility but doesn't need to do anything
+        }
+        
+        function validateForm(formId) {
+            const form = document.getElementById(formId);
+            const requiredFields = form.querySelectorAll('[required]');
+            let isValid = true;
+            
+            // Clear previous validation errors
+            form.querySelectorAll('.validation-error').forEach(error => error.style.display = 'none');
+            
+            // At least one of job description or job link is required
+            const jobDescVal = document.getElementById('jobDescription').value.trim();
+            const jobLinkVal = (document.getElementById('jobLinkInput')?.value || '').trim();
+            if (!jobDescVal && !jobLinkVal) {
+                const jdErr = document.getElementById('jobDescriptionError');
+                jdErr.textContent = 'Please provide a job description or a job link';
+                jdErr.style.display = 'block';
+                isValid = false;
+            }
+
+			// Check each required field
+			requiredFields.forEach(field => {
+				const errorElement = document.getElementById(field.id + 'Error');
+				if (field.id === 'resumeFileLink') {
+					const resumeFile = document.getElementById('resumeFileLink').files[0];
+					if (!resumeFile) {
+						errorElement.style.display = 'block';
+						isValid = false;
+					}
+				} else if (!field.value.trim()) {
+					errorElement.style.display = 'block';
+					isValid = false;
+				}
+			});
+            
+            // Special validation for email fields
+            const emailFields = form.querySelectorAll('input[type="email"]');
+            emailFields.forEach(field => {
+                const errorElement = document.getElementById(field.id + 'Error');
+                if (field.value.trim() && !isValidEmail(field.value)) {
+                    errorElement.textContent = 'Please enter a valid email address';
+                    errorElement.style.display = 'block';
+                    isValid = false;
+                }
+            });
+            
+
+            
+            return isValid;
+        }
+        
+        function isValidEmail(email) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            return emailRegex.test(email);
+        }
+        
+        function isValidUrl(url) {
+            try {
+                new URL(url);
+                return true;
+            } catch {
+                return false;
+            }
+        }
+        
+        function showError(message) {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = `<div class="error">❌ ${message}</div>`;
+        }
+        
+        function showMatchResults(matchScore, candidateName, email, jobStatus = 'active', missingKeywords = [], matchedKeywords = []) {
+            const resultsDiv = document.getElementById('results');
+            
+            let adviceClass = 'skill-up';
+            let adviceTitle = '🔄 Skill Up Before Applying';
+            let adviceMessage = '';
+            
+            if (matchScore >= 80) {
+                adviceClass = 'apply';
+                adviceTitle = '✅ Ready to Apply!';
+                adviceMessage = `Excellent match! Your resume demonstrates strong alignment with the job requirements. You're well-positioned to apply for this role.`;
+            } else if (matchScore >= 60) {
+                adviceClass = 'apply';
+                adviceTitle = '✅ Good Match - Consider Applying';
+                adviceMessage = `Good alignment with the job requirements. While there are some gaps, your core skills match well. Consider applying and highlighting your relevant experience.`;
+            } else if (matchScore >= 40) {
+                adviceClass = 'skill-up';
+                adviceTitle = '🔄 Skill Up Then Apply';
+                adviceMessage = `Moderate match detected. Focus on developing the missing skills before applying. This will significantly improve your chances.`;
+            } else {
+                adviceClass = 'skill-up';
+                adviceTitle = '🔄 Significant Skill Development Needed';
+                adviceMessage = `Low match score indicates significant skill gaps. We recommend focusing on developing the required technologies and gaining relevant experience before applying.`;
+            }
+            
+            // Handle closed job status
+            if (jobStatus === 'closed') {
+                adviceClass = 'skill-up';
+                adviceTitle = '🚫 Position Closed - Future Guidance';
+                adviceMessage = `This job is no longer accepting applications. However, your ${matchScore}% match score shows how well you fit similar roles. Use this analysis to prepare for future opportunities!`;
+            }
+            
+            let resultsHTML = `
+                <div class="results">
+                    <div class="score-label">Match Score for ${candidateName}</div>
+                    <div class="match-score">${matchScore}%</div>
+            `;
+            
+            // Add closed job alert if applicable
+            if (jobStatus === 'closed') {
+                resultsHTML += `
+                    <div class="status-alert">
+                        ⚠️ <strong>JOB POSITION CLOSED</strong> ⚠️<br>
+                        This position is no longer accepting applications.<br>
+                        <em>However, this analysis will help you prepare for similar future opportunities!</em>
+                    </div>
+                `;
+            }
+            
+            // Add matched keywords display if available
+            if (matchedKeywords && matchedKeywords.length > 0) {
+                resultsHTML += `
+                    <div class="matched-keywords-alert">
+                        ✅ <strong>Skills You Already Have:</strong><br>
+                        <div class="keyword-tags">
+                            ${matchedKeywords.slice(0, 10).map(keyword => `<span class="keyword-tag matched">${keyword}</span>`).join('')}
+                            ${matchedKeywords.length > 10 ? `<span class="keyword-tag matched">+${matchedKeywords.length - 10} more</span>` : ''}
                         </div>
                     </div>
-                </div>
-
-                <div class="chat-input-container">
-                    <div class="input-wrapper">
-                        <textarea 
-                            id="messageInput" 
-                            placeholder="Type your message here..."
-                            rows="1"
-                            maxlength="1000"
-                        ></textarea>
-                        <button id="sendButton" class="send-button">
-                            <i class="fas fa-paper-plane"></i>
-                        </button>
+                `;
+            }
+            
+            // Add missing keywords display if available
+            if (missingKeywords && missingKeywords.length > 0) {
+                resultsHTML += `
+                    <div class="missing-keywords-alert">
+                        🔍 <strong>Key Skills to Develop:</strong><br>
+                        <div class="keyword-tags">
+								${missingKeywords.map(keyword => `<span class="keyword-tag">${keyword}</span>`).join('')}
+                        </div>
                     </div>
-                    <div class="input-actions">
-                        <button id="clearButton" class="action-button">
-                            <i class="fas fa-trash"></i> Clear Chat
-                        </button>
-                        <button id="addDocumentButton" class="action-button">
-                            <i class="fas fa-plus"></i> Add Document
-                        </button>
+                `;
+            }
+            
+            resultsHTML += `
+                    <div class="advice-box ${adviceClass}">
+                        <div class="advice-title">${adviceTitle}</div>
+                        <div class="advice-message">${adviceMessage}</div>
                     </div>
-                </div>
-            </div>
-
-            <div class="sidebar">
-                <div class="sidebar-section">
-                    <h3><i class="fas fa-cog"></i> Settings</h3>
-                    <div class="setting-item">
-                        <label for="openaiKey">OpenAI API Key:</label>
-                        <input type="password" id="openaiKey" placeholder="Enter your OpenAI API key">
-                        <button id="saveKeyButton" class="small-button">Save</button>
+                    
+                    <div class="email-note">
+                        📧 <strong>Detailed Analysis Sent to Email</strong><br>
+                        ${jobStatus === 'closed' ? 
+                            'A comprehensive analysis with future application guidance has been sent to' : 
+                            'A comprehensive analysis report with matched keywords, missing skills, and specific recommendations has been sent to'} 
+                        <strong>${email}</strong>. 
+                        Check your inbox for the complete breakdown.
                     </div>
                 </div>
-
-                <div class="sidebar-section">
-                    <h3><i class="fas fa-database"></i> RAG Sources</h3>
-                    <div id="sourcesList" class="sources-list">
-                        <p class="no-sources">No sources found for current query</p>
-                    </div>
+            `;
+            
+            resultsDiv.innerHTML = resultsHTML;
+        }
+        
+        function showLoading() {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>🤖 AI is analyzing your resume against the job requirements...</p>
+                    <p>This may take a few moments</p>
                 </div>
-
-                <div class="sidebar-section">
-                    <h3><i class="fas fa-chart-line"></i> Status</h3>
-                    <div class="status-item">
-                        <span class="status-label">API Status:</span>
-                        <span id="apiStatus" class="status-value">Checking...</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label">Milvus:</span>
-                        <span id="milvusStatus" class="status-value">Checking...</span>
-                    </div>
-                </div>
-            </div>
-        </main>
-    </div>
-
-    <!-- Add Document Modal -->
-    <div id="documentModal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3><i class="fas fa-file-alt"></i> Add Document to RAG</h3>
-                <span class="close">&times;</span>
-            </div>
-            <div class="modal-body">
-                <div class="form-group">
-                    <label for="documentText">Document Text:</label>
-                    <textarea id="documentText" rows="8" placeholder="Enter the document content here..."></textarea>
-                </div>
-                <div class="form-group">
-                    <label for="documentMetadata">Metadata (optional):</label>
-                    <input type="text" id="documentMetadata" placeholder="e.g., source, author, date">
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button id="cancelDocumentButton" class="button secondary">Cancel</button>
-                <button id="submitDocumentButton" class="button primary">
-                    <i class="fas fa-save"></i> Add Document
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <script src="{{ url_for('static', path='/js/chat.js') }}"></script>
+            `;
+        }
+        
+        // Job Link Form Handler
+        document.getElementById('jobLinkForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            if (!validateForm('jobLinkForm')) {
+                showError('Please fill in all required fields correctly.');
+                return;
+            }
+            
+			// Get resume file (.docx required)
+			const resumeFile = document.getElementById('resumeFileLink').files[0];
+			
+            if (!resumeFile) {
+                showError('Please upload your resume (.docx or .pdf).');
+                return;
+            }
+            
+			// Validate file type and size
+			const allowedTypes = ['.docx', '.pdf'];
+			const fileExtension = '.' + resumeFile.name.split('.').pop().toLowerCase();
+            if (!allowedTypes.includes(fileExtension)) {
+				showError('Please select a valid resume file (.docx or .pdf only).');
+				return;
+			}
+			
+			if (resumeFile.size > 5 * 1024 * 1024) {
+				showError('Resume file size must be less than 5MB.');
+				return;
+			}
+            
+            showLoading();
+            
+            try {
+                // Create FormData for file upload
+                const formData = new FormData();
+                formData.append('job_description', document.getElementById('jobDescription').value.trim());
+                formData.append('job_link', (document.getElementById('jobLinkInput')?.value || '').trim());
+				formData.append('resume_content', '');
+                formData.append('email', document.getElementById('emailLink').value);
+				formData.append('resume_file', resumeFile);
+                
+                const response = await fetch('/api/jobs/process-job-description', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showMatchResults(
+                        result.match_analysis.overall_score,
+                        result.candidate_name,
+                        result.email_address,
+                        result.job_status,
+                        result.missing_keywords,
+                        result.match_analysis.matched_keywords
+                    );
+                } else {
+                    showError(result.detail || 'Analysis failed. Please try again.');
+                }
+            } catch (error) {
+                showError('Error reading resume file. Please try again.');
+            }
+        });
+        
+        // Function to read file content (for text files only, used for preview)
+        function readFileContent(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                
+                reader.onload = function(e) {
+                    try {
+                        let content = '';
+                        
+                        if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
+                            // For text files, read directly for preview
+                            content = e.target.result;
+                        } else {
+                            // For other files, just show file info
+                            content = `File: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+                        }
+                        
+                        resolve(content);
+                    } catch (error) {
+                        reject(error);
+                    }
+                };
+                
+                reader.onerror = function() {
+                    reject(new Error('Failed to read file'));
+                };
+                
+                // Only read text files for preview
+                if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
+                    reader.readAsText(file);
+                } else {
+                    resolve(`File: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+                }
+            });
+        }
+    </script>
 </body>
 </html> 

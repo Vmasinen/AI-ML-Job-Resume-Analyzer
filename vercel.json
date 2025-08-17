@@ -2,14 +2,14 @@
     "version": 2,
     "builds": [
       {
-        "src": "index.py",
+        "src": "graph_app.py",
         "use": "@vercel/python"
       }
     ],
     "routes": [
       {
         "src": "/(.*)",
-        "dest": "index.py"
+        "dest": "graph_app.py"
       }
     ]
   }
