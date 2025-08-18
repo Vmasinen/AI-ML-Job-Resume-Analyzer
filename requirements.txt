@@ -1,19 +1,30 @@
-fastapi>=0.109.0
-uvicorn[standard]>=0.27.0
-grpcio>=1.56.0
-grpcio-tools>=1.56.0
-pymilvus>=2.3.0
-python-multipart>=0.0.9
-jinja2>=3.1.2
-requests>=2.31.0
-beautifulsoup4>=4.12.2
-python-dotenv>=1.0.0
-openai>=1.86.0
-huggingface_hub>=0.20.0
-neo4j>=5.25.0
-python-docx>=1.1.0
-pypdf>=5.1.0
-pdfminer.six>=20221105
-mammoth>=1.6.0
-sentence-transformers>=2.5.0
-anyio>=4.5.0
+# Core FastAPI dependencies
+fastapi==0.109.2
+uvicorn[standard]==0.27.1
+anyio==4.5.0
+
+# Essential utilities
+python-multipart==0.0.9
+jinja2==3.1.3
+requests==2.31.0
+python-dotenv==1.0.1
+
+# Lightweight ML (will be enhanced later)
+sentence-transformers==2.5.1
+huggingface_hub==0.21.4
+
+# Database connections
+neo4j==5.25.0
+pymilvus==2.3.6
+
+# gRPC for Milvus (essential)
+grpcio==1.60.3
+grpcio-tools==1.60.3
+
+# Optional features (can be installed later if needed)
+# openai==1.86.0
+# beautifulsoup4==4.12.3
+# python-docx==1.1.0
+# pypdf==5.1.0
+# pdfminer.six==20231228
+# mammoth==1.6.0

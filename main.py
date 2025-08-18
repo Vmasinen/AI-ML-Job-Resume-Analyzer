@@ -16,10 +16,20 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from neo4j import GraphDatabase, Driver
 import requests
-from bs4 import BeautifulSoup
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+# Optional imports for document processing
+try:
+    from bs4 import BeautifulSoup
+    _HAS_BS4 = True
+except ImportError:
+    _HAS_BS4 = False
+
+try:
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.mime.multipart import MIMEMultipart
+    _HAS_EMAIL = True
+except ImportError:
+    _HAS_EMAIL = False
 
 try:
     import openai  # Optional; used if OPENAI_API_KEY is configured
@@ -679,6 +689,10 @@ def send_analysis_email(
         """
         
         # Attach HTML content
+        if not _HAS_EMAIL:
+            print("⚠️  Email dependencies not available. Install with: pip install smtplib")
+            return False
+            
         html_part = MIMEText(html_content, 'html')
         msg.attach(html_part)
         
@@ -691,6 +705,9 @@ def send_analysis_email(
         print(f"✅ Analysis email sent to {recipient_email}")
         return True
         
+    except ImportError:
+        print("⚠️  Email dependencies not available. Install with: pip install smtplib")
+        return False
     except Exception as e:
         print(f"❌ Failed to send email: {e}")
         return False
@@ -699,6 +716,10 @@ def send_analysis_email(
 def scrape_text_from_url(url: str) -> str:
     """Scrape text from URL using BeautifulSoup only"""
     try:
+        if not _HAS_BS4:
+            print("⚠️  BeautifulSoup not available. Install with: pip install beautifulsoup4")
+            return ""
+            
         html = http_get(url)
         soup = BeautifulSoup(html, "html.parser")
         body = soup.find("body")
@@ -707,12 +728,19 @@ def scrape_text_from_url(url: str) -> str:
         for tag in body(["script", "style"]):
             tag.decompose()
         return (body.get_text("\n") or "").strip()
+    except ImportError:
+        print("⚠️  BeautifulSoup not available. Install with: pip install beautifulsoup4")
+        return ""
     except Exception:
         return ""
 
 
 def extract_job_location_from_html(html: str) -> str:
     try:
+        if not _HAS_BS4:
+            print("⚠️  BeautifulSoup not available. Install with: pip install beautifulsoup4")
+            return ""
+            
         soup = BeautifulSoup(html or "", "html.parser")
         
         # Method 1: JSON-LD JobPosting
@@ -2337,11 +2365,17 @@ def extract_text_from_resume_upload(filename: str, content: bytes) -> str:
             from docx import Document  # type: ignore
             doc = Document(io.BytesIO(content))
             return "\n".join(p.text for p in doc.paragraphs if p.text).strip()
+        except ImportError:
+            print("⚠️  python-docx not available. Install with: pip install python-docx")
+            return ""
         except Exception:
             try:
                 import mammoth  # type: ignore
                 res = mammoth.extract_raw_text(io.BytesIO(content))
                 return (res.value or "").strip()
+            except ImportError:
+                print("⚠️  mammoth not available. Install with: pip install mammoth")
+                return ""
             except Exception:
                 pass
         return ""
@@ -2353,6 +2387,9 @@ def extract_text_from_resume_upload(filename: str, content: bytes) -> str:
             for page in r.pages:
                 buf.append(page.extract_text() or "")
             return "\n".join(buf).strip()
+        except ImportError:
+            print("⚠️  pypdf not available. Install with: pip install pypdf")
+            return ""
         except Exception:
             try:
                 from pdfminer.high_level import extract_text  # type: ignore
@@ -2361,6 +2398,9 @@ def extract_text_from_resume_upload(filename: str, content: bytes) -> str:
                     tmp.write(content)
                     tmp.flush()
                     return (extract_text(tmp.name) or "").strip()
+            except ImportError:
+                print("⚠️  pdfminer.six not available. Install with: pip install pdfminer.six")
+                return ""
             except Exception:
                 pass
         return ""
