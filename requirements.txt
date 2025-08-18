@@ -1,36 +1,17 @@
-# Core Web Framework
 fastapi>=0.109.0
 uvicorn[standard]>=0.27.0
 python-multipart>=0.0.9
-
-# Template Engine
 jinja2==3.1.2
-
-# HTTP and Web Scraping
 requests==2.31.0
 beautifulsoup4==4.12.2
-
-# Environment and Configuration
 python-dotenv==1.0.0
-
-# AI/ML Integration
 openai==1.86.0
 huggingface_hub>=0.20.0
-
-# Database Drivers
 neo4j==5.25.0
-
-# Document Processing
 python-docx==1.1.0
 pypdf==5.1.0
 pdfminer.six==20221105
 mammoth==1.6.0
-
-# Vector Database (keep original Milvus)
 pymilvus==2.3.0
-
-# Lightweight Embeddings (smaller model)
 sentence-transformers>=2.5.0
-
-# Async Support (compatible with newer fastapi)
 anyio>=4.5.0
