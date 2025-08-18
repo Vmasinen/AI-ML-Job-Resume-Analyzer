@@ -104,6 +104,18 @@ def init_graph() -> None:
         # No unique on Job title alone (can be duplicate). Use a generated id.
 
 
+def ensure_vector_db_initialized() -> bool:
+    """Ensure vector database is initialized, initialize if needed."""
+    global embedding_model, milvus_collection
+    
+    if embedding_model is not None and milvus_collection is not None:
+        return True
+    
+    print("🔄 Initializing vector database on first use...")
+    init_vector_database()
+    return embedding_model is not None and milvus_collection is not None
+
+
 def init_vector_database() -> None:
     """Initialize Milvus Cloud vector database and embedding model."""
     global embedding_model, milvus_collection
@@ -114,7 +126,7 @@ def init_vector_database() -> None:
     
     if not MILVUS_URI or not MILVUS_API_KEY:
         print("⚠️  Milvus Cloud credentials not configured. Skipping vector DB initialization.")
-        print("   Please set MILVUS_URI and MILVUS_API_KEY in your .env file")
+        print("   Please set MILVUS_URI and MILVUS_API_KEY in your environment variables")
         return
     
     try:
@@ -168,7 +180,7 @@ def init_vector_database() -> None:
 
 def generate_embeddings(text: str) -> List[float]:
     """Generate embeddings for text using the sentence transformer model."""
-    if not embedding_model:
+    if not ensure_vector_db_initialized():
         return []
     
     try:
@@ -181,7 +193,7 @@ def generate_embeddings(text: str) -> List[float]:
 
 def store_embedding(text_id: str, text_type: str, text_content: str, metadata: Dict = None) -> bool:
     """Store text and its embedding in Milvus."""
-    if not milvus_collection or not embedding_model:
+    if not ensure_vector_db_initialized():
         return False
     
     try:
@@ -213,7 +225,7 @@ def store_embedding(text_id: str, text_type: str, text_content: str, metadata: D
 
 def vector_search(query: str, top_k: int = 10, text_type: str = None) -> List[Dict]:
     """Search for similar texts using vector similarity."""
-    if not milvus_collection or not embedding_model:
+    if not ensure_vector_db_initialized():
         return []
     
     try:
@@ -2596,6 +2608,10 @@ def get_all_bootcamps(drv: Optional[Driver]) -> List[Dict[str, object]]:
 # --------------------------
 @app.on_event("startup")
 async def _startup():
+    print("🚀 Starting Graph RAG API...")
+    print("   Access: http://localhost:8003")
+    
+    # Initialize Neo4j (lightweight, fast)
     try:
         create_driver()
         init_graph()
@@ -2605,42 +2621,10 @@ async def _startup():
         print("   The app will still run, but bootcamp features won't work without Neo4j")
         print("   Make sure Neo4j is running and accessible at bolt://localhost:7687")
     
-    # Initialize vector database
-    try:
-        init_vector_database()
-        print("✅ Vector database initialized successfully")
-        
-        # Check vector database status
-        if _HAS_VECTOR_DB and milvus_collection:
-            try:
-                # Get collection statistics using available methods
-                try:
-                    if hasattr(milvus_collection, 'num_entities'):
-                        row_count = milvus_collection.num_entities
-                    elif hasattr(milvus_collection, 'get_entity_num'):
-                        row_count = milvus_collection.get_entity_num()
-                    else:
-                        row_count = 0
-                        print("⚠️  Could not determine embedding count")
-                except Exception as e:
-                    print(f"⚠️  Error getting embedding count: {e}")
-                    row_count = 0
-                
-                print(f"📊 Vector database has {row_count} embeddings")
-                
-                if row_count < 1000:
-                    print("⚠️  Vector database has insufficient embeddings for optimal performance")
-                    print("   Run 'python vector_database_loader.py' to populate with sample data")
-                else:
-                    print("✅ Vector database has sufficient embeddings for optimal performance")
-                    
-            except Exception as e:
-                print(f"⚠️  Failed to check vector database status: {e}")
-        
-    except Exception as e:
-        print(f"⚠️  Vector database initialization failed: {e}")
-        print("   Vector search features won't work without Milvus Cloud")
-        print("   Make sure MILVUS_URI and MILVUS_API_KEY are set in your .env file")
+    # Initialize vector database lazily (don't block startup)
+    # This will be initialized on first use to prevent Railway timeouts
+    print("⏳ Vector database will be initialized on first use to prevent deployment timeouts")
+    print("✅ Application startup complete - ready to serve requests")
 
 
 @app.get("/")
