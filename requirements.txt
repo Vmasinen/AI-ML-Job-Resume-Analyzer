@@ -1,27 +1,30 @@
-# Core FastAPI dependencies
-fastapi>=0.109.2
-uvicorn[standard]>=0.27.1
-anyio>=4.5.0
+# Ultra-minimal requirements for Railway deployment
+# Fixed versions prevent dependency resolution timeouts
 
-# Essential utilities
-python-multipart>=0.0.9
-jinja2>=3.1.3
-requests>=2.31.0
-python-dotenv>=1.0.1
+# Core FastAPI (minimal)
+fastapi==0.109.2
+uvicorn[standard]==0.27.1
+anyio==4.5.0
 
-# Lightweight ML (will be enhanced later)
-sentence-transformers>=2.5.1
-huggingface_hub>=0.21.4
+# Essential utilities (minimal)
+python-multipart==0.0.9
+jinja2==3.1.3
+requests==2.31.0
 
-# Database connections
-neo4j>=5.25.0
-pymilvus>=2.3.6
+# Database connections (essential)
+neo4j==5.25.0
+pymilvus==2.3.6
 
 # gRPC for Milvus (essential)
-grpcio>=1.60.3
-grpcio-tools>=1.60.3
+grpcio==1.59.3
+grpcio-tools==1.59.3
 
-# Optional features (can be installed later if needed)
+# ML dependencies (will be installed on-demand)
+# sentence-transformers==2.5.1
+# huggingface_hub==0.21.4
+
+# Optional features (commented out to reduce build time)
+# python-dotenv==1.0.1
 # openai==1.86.0
 # beautifulsoup4==4.12.3
 # python-docx==1.1.0

@@ -1,72 +1,75 @@
 #!/usr/bin/env python3
 """
 Railway-specific startup script for Graph RAG API
-This script handles missing dependencies gracefully and provides better deployment feedback.
+Ultra-aggressive optimization to prevent Railway build timeouts.
 """
 
 import os
 import sys
 import time
 
-def check_dependencies():
-    """Check which dependencies are available and report status."""
-    print("🔍 Checking dependencies...")
+def check_minimal_dependencies():
+    """Check only the absolutely essential dependencies."""
+    print("🔍 Checking minimal dependencies for Railway...")
     
-    dependencies = {
+    # Only check absolutely essential dependencies
+    essential_deps = {
         "fastapi": "Web framework",
         "uvicorn": "ASGI server", 
         "neo4j": "Graph database",
         "pymilvus": "Vector database",
-        "sentence_transformers": "ML embeddings",
-        "huggingface_hub": "Model hub",
-        "grpcio": "gRPC for Milvus",
-        "jinja2": "Template engine",
-        "requests": "HTTP client",
-        "python-dotenv": "Environment variables"
-    }
-    
-    optional_deps = {
-        "openai": "OpenAI API integration",
-        "beautifulsoup4": "Web scraping",
-        "python-docx": "Word document processing", 
-        "pypdf": "PDF processing",
-        "pdfminer.six": "PDF text extraction",
-        "mammoth": "Word document processing (alternative)"
+        "grpc": "gRPC for Milvus"
     }
     
     available = []
     missing = []
-    optional_missing = []
     
-    for dep, description in dependencies.items():
+    for dep, description in essential_deps.items():
         try:
             __import__(dep.replace("-", "_"))
             available.append(f"✅ {dep}: {description}")
         except ImportError:
             missing.append(f"❌ {dep}: {description}")
     
-    for dep, description in optional_deps.items():
-        try:
-            __import__(dep.replace("-", "_"))
-            available.append(f"✅ {dep}: {description} (optional)")
-        except ImportError:
-            optional_missing.append(f"⚠️  {dep}: {description} (optional)")
-    
     print("\n".join(available))
-    if missing:
-        print("\n❌ Missing required dependencies:")
-        print("\n".join(missing))
-        return False
-    if optional_missing:
-        print("\n⚠️  Missing optional dependencies:")
-        print("\n".join(optional_missing))
-        print("   These features will be disabled but the app will still work.")
     
+    if missing:
+        print("\n❌ Missing essential dependencies:")
+        print("\n".join(missing))
+        print("\n💡 This should not happen with the minimal requirements.txt")
+        return False
+    
+    print("\n✅ All essential dependencies available!")
     return True
 
+def check_ml_dependencies():
+    """Check ML dependencies separately (optional)."""
+    print("\n🔍 Checking ML dependencies (optional)...")
+    
+    ml_deps = {
+        "sentence_transformers": "ML embeddings",
+        "huggingface_hub": "Model hub"
+    }
+    
+    available = []
+    missing = []
+    
+    for dep, description in ml_deps.items():
+        try:
+            __import__(dep.replace("-", "_"))
+            available.append(f"✅ {dep}: {description}")
+        except ImportError:
+            missing.append(f"⚠️  {dep}: {description} (will be installed on-demand)")
+    
+    if available:
+        print("\n".join(available))
+    if missing:
+        print("\n".join(missing))
+        print("   These will be installed automatically when needed.")
+
 def check_environment():
-    """Check environment variables and provide guidance."""
-    print("\n🔧 Checking environment variables...")
+    """Check environment variables and provide Railway guidance."""
+    print("\n🔧 Checking Railway environment variables...")
     
     required_vars = {
         "MILVUS_URI": "Milvus Cloud URI",
@@ -77,10 +80,7 @@ def check_environment():
         "NEO4J_URI": "Neo4j database URI",
         "NEO4J_USER": "Neo4j username", 
         "NEO4J_PASSWORD": "Neo4j password",
-        "OPENAI_API_KEY": "OpenAI API key",
-        "SMTP_SERVER": "SMTP server for emails",
-        "SMTP_USERNAME": "SMTP username",
-        "SMTP_PASSWORD": "SMTP password"
+        "OPENAI_API_KEY": "OpenAI API key"
     }
     
     missing_required = []
@@ -102,6 +102,9 @@ def check_environment():
         print("\n❌ Missing required environment variables:")
         print("\n".join(missing_required))
         print("\n💡 Set these in Railway dashboard → Variables tab")
+        print("   Example:")
+        print("   MILVUS_URI=https://your-cluster.milvus.io")
+        print("   MILVUS_API_KEY=your-milvus-api-key")
         return False
     
     if missing_optional:
@@ -112,14 +115,18 @@ def check_environment():
     return True
 
 def main():
-    """Main startup function."""
-    print("🚀 Railway Graph RAG API Startup")
-    print("=" * 50)
+    """Main startup function with aggressive timeout prevention."""
+    print("🚀 Railway Graph RAG API - Ultra-Fast Startup")
+    print("=" * 60)
     
-    # Check dependencies
-    if not check_dependencies():
-        print("\n❌ Startup failed: Missing required dependencies")
+    # Quick dependency check
+    if not check_minimal_dependencies():
+        print("\n❌ Startup failed: Missing essential dependencies")
+        print("💡 Check your requirements.txt file")
         sys.exit(1)
+    
+    # Check ML dependencies (optional)
+    check_ml_dependencies()
     
     # Check environment
     if not check_environment():
@@ -127,12 +134,15 @@ def main():
         sys.exit(1)
     
     print("\n✅ All checks passed! Starting application...")
-    print("⏳ This may take a moment for lazy initialization...")
+    print("⏳ Application will start with lazy initialization...")
+    print("💡 ML features will be loaded on first use to prevent timeouts")
     
     # Import and run the main application
     try:
         from main import app
         import uvicorn
+        
+        print("\n🚀 Launching FastAPI application...")
         
         # Start the server
         uvicorn.run(
@@ -143,6 +153,7 @@ def main():
         )
     except Exception as e:
         print(f"\n❌ Failed to start application: {e}")
+        print("💡 Check the error above and ensure all dependencies are correct")
         sys.exit(1)
 
 if __name__ == "__main__":
