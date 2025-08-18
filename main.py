@@ -14,7 +14,6 @@ from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
-from dotenv import load_dotenv
 from neo4j import GraphDatabase, Driver
 import requests
 from bs4 import BeautifulSoup
@@ -36,7 +35,7 @@ try:
 except Exception:
     _HAS_VECTOR_DB = False
 
-load_dotenv()
+
 
 
 # --------------------------
@@ -62,8 +61,8 @@ MILVUS_COLLECTION_NAME = os.getenv("MILVUS_COLLECTION_NAME", "job_market_embeddi
 app = FastAPI(title="Graph RAG for Jobs", version="0.1.0")
 
 driver: Optional[Driver] = None
-embedding_model: Optional[SentenceTransformer] = None
-milvus_collection: Optional[Collection] = None
+embedding_model: Optional[Any] = None  # Will be SentenceTransformer if available
+milvus_collection: Optional[Any] = None  # Will be Collection if available
 
 # Static & templates for a simple UI
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -122,7 +121,7 @@ def init_vector_database() -> None:
     try:
         # Initialize embedding model
         print("🔄 Loading sentence transformer model...")
-        embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
+        embedding_model = SentenceTransformer('all-MiniLM-L6-v2')  # Using smaller model for deployment
         print("✅ Embedding model loaded successfully")
         
         # Connect to Milvus Cloud
@@ -1803,10 +1802,18 @@ def enhance_response_with_openai(question: str, graph_data: Dict) -> Dict:
             temperature=0.7,
         )
         
-        return {
-            "response": response.choices[0].message.content.strip(),
-            "sources": sources
-        }
+        # Add null checks for OpenAI response
+        if response and response.choices and len(response.choices) > 0 and response.choices[0] and response.choices[0].message:
+            return {
+                "response": response.choices[0].message.content.strip(),
+                "sources": sources
+            }
+        else:
+            print("⚠️ OpenAI response is empty or malformed")
+            return {
+                "response": format_graph_data_response(graph_data.get("data", {}), graph_data.get("sources", [])),
+                "sources": graph_data.get("sources", [])
+            }
         
     except Exception as e:
         print(f"OpenAI enhancement failed: {e}")
@@ -2909,7 +2916,6 @@ async def graph_rag_chat(request: ChatRequest):
             }
         
         # Process the question and get graph data
-        print(f"🔍 Processing question: {request.question}")
         graph_data = await process_chat_question(request.question, drv)
         print(f"📊 Graph results: {len(graph_data.get('sources', []))} sources found")
         
@@ -2974,17 +2980,25 @@ async def graph_rag_chat(request: ChatRequest):
             if OPENAI_API_KEY and _HAS_OPENAI:
                 try:
                     enhanced_response = enhance_response_with_openai(request.question, combined_data)
-                    print(f"📤 OpenAI enhanced company response: {enhanced_response.get('response', '')[:200]}...")
-                    return enhanced_response
+                    # Additional null check for enhanced_response
+                    if enhanced_response and isinstance(enhanced_response, dict):
+                        response_text = enhanced_response.get('response', '')
+                        if response_text:
+                            print(f"📤 OpenAI enhanced company response: {response_text[:200]}...")
+                            return enhanced_response
+                        else:
+                            print("⚠️ OpenAI enhanced company response is empty")
+                    else:
+                        print("⚠️ OpenAI enhanced company response is None or invalid")
                 except Exception as e:
                     print(f"❌ OpenAI enhancement failed for company query: {e}")
-                    # Fallback to formatted response
-                    formatted_response = format_graph_data_response(combined_data.get("data", {}), combined_data.get("sources", []))
-                    print(f"📤 Fallback company response after OpenAI error: {formatted_response[:200]}...")
-                    return {
-                        "response": formatted_response,
-                        "sources": combined_data.get("sources", [])
-                    }
+                # Fallback to formatted response
+                formatted_response = format_graph_data_response(combined_data.get("data", {}), combined_data.get("sources", []))
+                print(f"📤 Fallback company response after OpenAI error: {formatted_response[:200]}...")
+                return {
+                    "response": formatted_response,
+                    "sources": combined_data.get("sources", [])
+                }
             else:
                 # Fallback formatting for company queries
                 formatted_response = format_graph_data_response(combined_data.get("data", {}), combined_data.get("sources", []))
@@ -3009,9 +3023,28 @@ async def graph_rag_chat(request: ChatRequest):
             print("🤖 Enhancing response with OpenAI...")
             # Safety check: ensure combined_data is valid before OpenAI enhancement
             if combined_data and isinstance(combined_data, dict):
-                enhanced_response = enhance_response_with_openai(request.question, combined_data)
-                print(f"📤 OpenAI enhanced response: {enhanced_response.get('response', '')[:200]}...")
-                return enhanced_response
+                try:
+                    enhanced_response = enhance_response_with_openai(request.question, combined_data)
+                    # Additional null check for enhanced_response
+                    if enhanced_response and isinstance(enhanced_response, dict):
+                        response_text = enhanced_response.get('response', '')
+                        if response_text:
+                            print(f"📤 OpenAI enhanced response: {response_text[:200]}...")
+                            return enhanced_response
+                        else:
+                            print("⚠️ OpenAI enhanced response is empty")
+                    else:
+                        print("⚠️ OpenAI enhanced response is None or invalid")
+                except Exception as e:
+                    print(f"❌ OpenAI enhancement failed: {e}")
+                # Fallback to formatted response if OpenAI fails
+                print("📝 Using fallback response formatting after OpenAI failure...")
+                formatted_response = format_graph_data_response(combined_data.get("data", {}), combined_data.get("sources", []))
+                print(f"📤 Fallback response: {formatted_response[:200]}...")
+                return {
+                    "response": formatted_response,
+                    "sources": combined_data.get("sources", [])
+                }
             else:
                 print("⚠️  Invalid combined_data for OpenAI enhancement, using fallback")
                 combined_data = graph_data  # Fallback to original graph data

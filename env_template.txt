@@ -1,0 +1,12 @@
+# Milvus Cloud Configuration
+MILVUS_URI=your_milvus_cloud_uri_here
+MILVUS_API_KEY=your_milvus_cloud_api_key_here
+MILVUS_COLLECTION_NAME=job_market_embeddings
+
+# Neo4j Configuration (if needed)
+NEO4J_URI=bolt://localhost:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=password
+
+# OpenAI Configuration (if needed)
+OPENAI_API_KEY=your_openai_api_key_here
