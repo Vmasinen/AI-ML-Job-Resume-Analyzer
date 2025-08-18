@@ -30,7 +30,6 @@ except Exception:
 try:
     from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
     from sentence_transformers import SentenceTransformer
-    import numpy as np
     _HAS_VECTOR_DB = True
 except Exception:
     _HAS_VECTOR_DB = False

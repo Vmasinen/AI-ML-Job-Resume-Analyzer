@@ -32,8 +32,5 @@ pymilvus==2.3.0
 # Lightweight Embeddings (smaller model)
 sentence-transformers>=2.5.0
 
-# Machine Learning (minimal)
-numpy>=1.24.0
-
 # Async Support (compatible with newer fastapi)
 anyio>=4.5.0
