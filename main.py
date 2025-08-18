@@ -2669,9 +2669,13 @@ async def _startup():
 
 @app.get("/")
 async def root_index():
-    # Redirect to simple UI
-    return RedirectResponse(url="/ui")
+    # Simple health check for Railway
+    return {"status": "healthy", "message": "Graph RAG API is running", "version": "0.1.0"}
 
+@app.get("/health")
+async def simple_health():
+    # Simple health check for Railway
+    return {"status": "healthy", "message": "Graph RAG API is running", "version": "0.1.0"}
 
 @app.get("/ui")
 async def graph_ui(request: Request):
@@ -2687,25 +2691,48 @@ async def favicon():
 
 @app.get("/api/graph/health")
 async def graph_health():
+    """Simple health check that doesn't depend on external databases."""
     try:
-        drv = create_driver()
-        if not drv:
-            return {"status": "unhealthy", "error": "Neo4j driver creation failed"}
-        
-        with drv.session() as s:
-            s.run("RETURN 1 AS ok")
-        
-        # Check vector database status
-        vector_status = "healthy" if _HAS_VECTOR_DB and milvus_collection else "unavailable"
-        
-        return {
+        # Basic application health - just check if the app is running
+        health_status = {
             "status": "healthy",
-            "neo4j": "connected",
-            "vector_database": vector_status,
-            "openai": "available" if _HAS_OPENAI and OPENAI_API_KEY else "unavailable"
+            "message": "Graph RAG API is running",
+            "timestamp": datetime.now().isoformat(),
+            "version": "0.1.0"
         }
+        
+        # Optional: Check Neo4j if available (but don't fail if not)
+        try:
+            drv = create_driver()
+            if drv:
+                with drv.session() as s:
+                    s.run("RETURN 1 AS ok")
+                health_status["neo4j"] = "connected"
+            else:
+                health_status["neo4j"] = "unavailable"
+        except Exception:
+            health_status["neo4j"] = "unavailable"
+        
+        # Optional: Check vector database if available (but don't fail if not)
+        try:
+            if _HAS_VECTOR_DB and milvus_collection:
+                health_status["vector_database"] = "available"
+            else:
+                health_status["vector_database"] = "unavailable"
+        except Exception:
+            health_status["vector_database"] = "unavailable"
+        
+        # Optional: Check OpenAI if available
+        health_status["openai"] = "available" if _HAS_OPENAI and OPENAI_API_KEY else "unavailable"
+        
+        return health_status
+        
     except Exception as e:
-        return {"status": "unhealthy", "error": str(e)}
+        return {
+            "status": "unhealthy", 
+            "error": str(e),
+            "timestamp": datetime.now().isoformat()
+        }
 
 
 

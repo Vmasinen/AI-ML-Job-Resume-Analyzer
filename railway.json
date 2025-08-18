@@ -6,7 +6,7 @@
   },
   "deploy": {
     "startCommand": "python railway_start.py",
-    "healthcheckPath": "/api/graph/health",
+    "healthcheckPath": "/health",
     "healthcheckTimeout": 300,
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 3
