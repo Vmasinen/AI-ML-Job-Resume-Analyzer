@@ -921,6 +921,81 @@ def extract_main_content_from_html(html: str) -> str:
         return ""
 
 
+def extract_company_from_html(html: str) -> str:
+    """Extract company name from HTML metadata and structured data."""
+    try:
+        if not _HAS_BS4:
+            return ""
+            
+        soup = BeautifulSoup(html or "", "html.parser")
+        
+        # Method 1: JSON-LD structured data
+        for tag in soup.find_all("script", {"type": "application/ld+json"}):
+            try:
+                data = json.loads(tag.string or "{}")
+            except Exception:
+                continue
+            
+            candidates = []
+            if isinstance(data, dict):
+                candidates.append(data)
+                if "@graph" in data and isinstance(data["@graph"], list):
+                    candidates.extend([n for n in data["@graph"] if isinstance(n, dict)])
+            if isinstance(data, list):
+                candidates.extend([n for n in data if isinstance(n, dict)])
+            
+            for node in candidates:
+                if str(node.get("@type", "")).lower() == "jobposting":
+                    # Look for hiringOrganization
+                    org = node.get("hiringOrganization")
+                    if isinstance(org, dict):
+                        company_name = org.get("name", "").strip()
+                        if company_name and not _is_generic_company(company_name.lower()):
+                            return canonicalize_company(company_name)
+                    elif isinstance(org, str):
+                        if org and not _is_generic_company(org.lower()):
+                            return canonicalize_company(org)
+        
+        # Method 2: Meta tags
+        meta_selectors = [
+            'meta[property="og:site_name"]',
+            'meta[name="application-name"]',
+            'meta[name="company"]',
+            'meta[property="og:title"]'
+        ]
+        
+        for selector in meta_selectors:
+            meta = soup.select_one(selector)
+            if meta and meta.get("content"):
+                content = meta.get("content").strip()
+                if content and not _is_generic_company(content.lower()):
+                    return canonicalize_company(content)
+        
+        # Method 3: Look for company in title tag
+        title_tag = soup.find("title")
+        if title_tag and title_tag.string:
+            title_text = title_tag.string.strip()
+            # Look for patterns like "Job Title at Company" or "Company - Job Title"
+            company_match = re.search(r'(?:at|with|for)\s+([A-Z][A-Za-z0-9&\-\. ]{2,60})', title_text, re.IGNORECASE)
+            if company_match:
+                company = company_match.group(1).strip()
+                if company and not _is_generic_company(company.lower()):
+                    return canonicalize_company(company)
+            
+            # Look for "Company - Job" pattern
+            company_match = re.search(r'^([A-Z][A-Za-z0-9&\-\. ]{2,60})\s*[-–]\s*', title_text)
+            if company_match:
+                company = company_match.group(1).strip()
+                if company and not _is_generic_company(company.lower()):
+                    return canonicalize_company(company)
+        
+        return ""
+        
+    except Exception as e:
+        print(f"⚠️  Error extracting company from HTML: {e}")
+        return ""
+
+
 def extract_job_location_from_html(html: str) -> str:
     try:
         if not _HAS_BS4:
@@ -1261,6 +1336,27 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
                 if m2:
                     company_match = m2
         
+        # Enhanced company extraction if still not found
+        if not company_match:
+            # Look for company patterns in the first few lines
+            for line in lines[:3]:
+                # Pattern: "Company Name" or "Company, Inc." or "Company LLC"
+                company_candidates = re.findall(r'\b([A-Z][A-Za-z0-9&\-\. ]{2,60})\b(?:,?\s*(?:Inc|LLC|Ltd|Corp|Company|Co))?', line)
+                for candidate in company_candidates:
+                    candidate = candidate.strip()
+                    if len(candidate) > 2 and not _is_generic_company(candidate.lower()):
+                        company_match = type('obj', (object,), {'group': lambda self, x: candidate})()
+                        break
+                if company_match:
+                    break
+            
+            # If still not found, look for company in the broader text
+            if not company_match:
+                # Look for patterns like "About Company" or "Company Overview"
+                company_section = re.search(r'(?:about|company|overview)\s+([A-Z][A-Za-z0-9&\-\. ]{2,60})', text[:1000], re.IGNORECASE)
+                if company_section:
+                    company_match = company_section
+        
         # Look for location - try multiple patterns
         location_match = re.search(r'locations?:\s*([A-Z]{2}(?:\s*,\s*[A-Z]{2})*)', text, re.IGNORECASE)
         if not location_match:
@@ -1279,6 +1375,11 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         print(f"   Title match: {title_match.group(1) if title_match else 'None'}")
         print(f"   Company match: {company_match.group(1) if company_match else 'None'}")
         print(f"   Location match: {location_match.group(1) if location_match else 'None'}")
+        
+        # If company is still empty, try HTML-based extraction
+        if not extracted_company:
+            # We need to get the HTML content here - this will be handled in the calling function
+            print(f"🔍 Company extraction failed, will try HTML-based extraction")
         
         return {
             "title": extracted_title,
@@ -3535,6 +3636,17 @@ async def analyze_job_vs_resume(
         job_title = entities.get("title") or ""
         job_company = entities.get("company") or ""
         job_location = entities.get("location") or html_loc or ""
+        
+        # If company extraction failed, try HTML-based extraction
+        if not job_company:
+            try:
+                html = http_get(job_link)
+                html_company = extract_company_from_html(html)
+                if html_company:
+                    job_company = html_company
+                    print(f"🔍 HTML company extraction: '{html_company}'")
+            except Exception as e:
+                print(f"⚠️  HTML company extraction failed: {e}")
         if not job_location:
             inferred = infer_location_from_title_and_text(job_title, job_text)
             if inferred:
