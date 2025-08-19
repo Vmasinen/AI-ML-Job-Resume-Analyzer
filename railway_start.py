@@ -14,6 +14,7 @@ def install_ml_dependencies_background():
     """Install ML dependencies in background thread."""
     def install():
         try:
+            # Check if ML dependencies are already available
             import sentence_transformers
             import huggingface_hub
             print("✅ ML dependencies already installed")
@@ -51,9 +52,13 @@ def main():
     # Start ML dependency installation in background (non-blocking)
     install_ml_dependencies_background()
     
+    # Set environment variable to defer heavy imports
+    os.environ["DEFER_ML_IMPORTS"] = "1"
+    
     # Start the server immediately
     port = int(os.getenv("PORT", "8003"))
     print(f"🌐 Starting server on port {port}")
+    print(f"🔧 ML imports deferred - features will be available once dependencies are installed")
     
     uvicorn.run(
         "main:app",

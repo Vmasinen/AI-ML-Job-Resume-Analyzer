@@ -40,12 +40,17 @@ try:
 except Exception:
     _HAS_OPENAI = False
 
-try:
-    from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
-    from sentence_transformers import SentenceTransformer
-    _HAS_VECTOR_DB = True
-except Exception:
+# Defer heavy ML imports if requested
+if os.getenv("DEFER_ML_IMPORTS") == "1":
     _HAS_VECTOR_DB = False
+    print("🔧 Deferring ML imports for faster startup")
+else:
+    try:
+        from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+        from sentence_transformers import SentenceTransformer
+        _HAS_VECTOR_DB = True
+    except Exception:
+        _HAS_VECTOR_DB = False
 
 
 
@@ -75,7 +80,7 @@ app = FastAPI(title="Graph RAG for Jobs", version="0.1.0")
 # Super-simple health check for Railway
 @app.get("/")
 async def root():
-    return {"status": "ok", "message": "Graph RAG API is running"}
+    return {"status": "ok", "message": "Graph RAG API is running", "timestamp": datetime.now().isoformat()}
 
 @app.get("/healthz")
 async def healthz():
@@ -181,10 +186,26 @@ def init_graph() -> None:
 
 def ensure_vector_db_initialized() -> bool:
     """Ensure vector database is initialized, initialize if needed."""
-    global embedding_model, milvus_collection
+    global embedding_model, milvus_collection, _HAS_VECTOR_DB
     
     if embedding_model is not None and milvus_collection is not None:
         return True
+    
+    # Try to import ML dependencies if they were deferred
+    if not _HAS_VECTOR_DB and os.getenv("DEFER_ML_IMPORTS") == "1":
+        print("🔄 Attempting to import ML dependencies...")
+        try:
+            from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+            from sentence_transformers import SentenceTransformer
+            _HAS_VECTOR_DB = True
+            print("✅ ML dependencies imported successfully")
+        except Exception as e:
+            print(f"⚠️  Failed to import ML dependencies: {e}")
+            return False
+    
+    if not _HAS_VECTOR_DB:
+        print("⚠️  Vector database dependencies not available")
+        return False
     
     print("🔄 Initializing vector database on first use...")
     init_vector_database()
@@ -2724,19 +2745,10 @@ async def _startup():
     print("🚀 Starting Graph RAG API...")
     print("   Access: http://localhost:8003")
     
-    # Initialize Neo4j (lightweight, fast)
-    try:
-        create_driver()
-        init_graph()
-        print("✅ Connected to Neo4j successfully")
-    except Exception as e:
-        print(f"⚠️  Neo4j connection failed: {e}")
-        print("   The app will still run, but bootcamp features won't work without Neo4j")
-        print("   Make sure Neo4j is running and accessible at bolt://localhost:7687")
-    
-    # Initialize vector database lazily (don't block startup)
-    # This will be initialized on first use to prevent Railway timeouts
-    print("⏳ Vector database will be initialized on first use to prevent deployment timeouts")
+    # Initialize services lazily to prevent startup timeouts
+    print("⏳ Services will be initialized on first use to prevent deployment timeouts")
+    print("   - Neo4j: Will connect when first needed")
+    print("   - Vector Database: Will initialize when first needed")
     print("✅ Application startup complete - ready to serve requests")
 
 
@@ -3463,10 +3475,10 @@ def validate_job_data_quality(job_data: Dict) -> Dict[str, any]:
     total_checks = len(quality_checks)
     quality_score = (passed_checks / total_checks) * 100
     
-            return {
-            "passed": quality_score >= 75,  # 75% threshold for jobs
-            "score": quality_score,
-            "checks": quality_checks,
+    return {
+        "passed": quality_score >= 75,  # 75% threshold for jobs
+        "score": quality_score,
+        "checks": quality_checks,
         "data_type": "job_posting",
         "validation_timestamp": datetime.now().isoformat()
     }
