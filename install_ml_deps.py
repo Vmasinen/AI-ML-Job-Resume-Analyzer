@@ -13,7 +13,7 @@ def install_ml_dependencies():
     
     ml_packages = [
         "sentence-transformers==2.5.1",
-        "huggingface_hub==0.21.4"
+        "huggingface_hub>=0.34.0"
     ]
     
     for package in ml_packages:
