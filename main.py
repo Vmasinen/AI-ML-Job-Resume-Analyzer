@@ -811,15 +811,113 @@ def scrape_text_from_url(url: str) -> str:
         body = soup.find("body")
         if not body:
             return ""
-        for tag in body(["script", "style"]):
+        
+        # Remove navigation, UI elements, and scripts
+        for tag in body(["script", "style", "nav", "header", "footer", "aside"]):
             tag.decompose()
-        return (body.get_text("\n") or "").strip()
+        
+        # Remove common UI elements by class/id patterns
+        for tag in body.find_all(class_=re.compile(r'(nav|menu|header|footer|sidebar|breadcrumb|pagination|skip|accessibility)', re.I)):
+            tag.decompose()
+        
+        for tag in body.find_all(id=re.compile(r'(nav|menu|header|footer|sidebar|breadcrumb|pagination|skip|accessibility)', re.I)):
+            tag.decompose()
+        
+        # Remove buttons and links that are likely navigation
+        for tag in body.find_all(['button', 'a']):
+            if tag.get_text().strip().lower() in ['skip to main content', 'menu', 'navigation', 'home', 'about', 'contact', 'login', 'sign up']:
+                tag.decompose()
+        
+        text = (body.get_text("\n") or "").strip()
+        
+        # Clean up the text - remove common UI artifacts
+        lines = text.split('\n')
+        cleaned_lines = []
+        for line in lines:
+            line = line.strip()
+            # Skip lines that are clearly UI elements
+            if any(skip in line.lower() for skip in [
+                'skip to main content', 'menu', 'navigation', 'home', 'about', 'contact',
+                'login', 'sign up', 'search', 'apply now', 'submit', 'cookie', 'privacy',
+                'terms', 'careers', 'jobs', 'browse', 'filter', 'sort'
+            ]):
+                continue
+            # Skip very short lines that are likely UI artifacts
+            if len(line) < 3:
+                continue
+            cleaned_lines.append(line)
+        
+        # Try to extract main content first, fallback to full body text
+        main_content = extract_main_content_from_html(html)
+        if main_content:
+            return main_content
+        
+        return '\n'.join(cleaned_lines)
     except ImportError as e:
         print(f"⚠️  BeautifulSoup import error: {e}")
         print("💡 Try running: pip install beautifulsoup4")
         return ""
     except Exception as e:
         print(f"⚠️  Error scraping URL {url}: {e}")
+        return ""
+
+
+def extract_main_content_from_html(html: str) -> str:
+    """Extract main content from HTML, focusing on job-related content."""
+    try:
+        if not _HAS_BS4:
+            return ""
+            
+        soup = BeautifulSoup(html or "", "html.parser")
+        
+        # Try to find main content areas
+        main_selectors = [
+            'main', '[role="main"]', '.main-content', '.content', '.job-content',
+            '.job-description', '.job-details', '.position-details', '.job-posting',
+            '#main', '#content', '#job-content', '#job-description'
+        ]
+        
+        main_content = None
+        for selector in main_selectors:
+            main_content = soup.select_one(selector)
+            if main_content:
+                break
+        
+        if not main_content:
+            # Fallback: look for the largest text block
+            text_blocks = []
+            for tag in soup.find_all(['div', 'section', 'article']):
+                text = tag.get_text().strip()
+                if len(text) > 100:  # Only consider substantial text blocks
+                    text_blocks.append((len(text), text))
+            
+            if text_blocks:
+                # Sort by length and take the largest
+                text_blocks.sort(reverse=True)
+                main_content = text_blocks[0][1]
+            else:
+                return ""
+        else:
+            main_content = main_content.get_text("\n").strip()
+        
+        # Clean up the content
+        lines = main_content.split('\n')
+        cleaned_lines = []
+        for line in lines:
+            line = line.strip()
+            # Skip UI elements and very short lines
+            if len(line) < 3 or any(skip in line.lower() for skip in [
+                'skip to main content', 'menu', 'navigation', 'home', 'about', 'contact',
+                'login', 'sign up', 'search', 'apply now', 'submit', 'cookie', 'privacy',
+                'terms', 'careers', 'jobs', 'browse', 'filter', 'sort', 'button', 'click'
+            ]):
+                continue
+            cleaned_lines.append(line)
+        
+        return '\n'.join(cleaned_lines)
+        
+    except Exception as e:
+        print(f"⚠️  Error extracting main content: {e}")
         return ""
 
 
@@ -1123,8 +1221,22 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         fallback_skills = extract_skills_from_text(text)
         
         # Try to extract basic job info using improved regex patterns
-        # Prefer parsing the first non-empty line like: "Title at Company"
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]
+        # Filter out navigation and UI elements first
+        lines = []
+        for ln in text.splitlines():
+            ln = ln.strip()
+            if ln and len(ln) > 3:
+                # Skip common UI/navigation elements
+                if any(skip in ln.lower() for skip in [
+                    'skip to main content', 'menu', 'navigation', 'home', 'about', 'contact',
+                    'login', 'sign up', 'search', 'apply now', 'submit', 'cookie', 'privacy',
+                    'terms', 'careers', 'jobs', 'browse', 'filter', 'sort', 'button', 'click'
+                ]):
+                    continue
+                lines.append(ln)
+        
+        # Take first few meaningful lines
+        lines = lines[:5]
         header_line = (lines[0] if lines else "")[:200]
         
         title_match = None
