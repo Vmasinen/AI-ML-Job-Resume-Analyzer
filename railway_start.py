@@ -23,7 +23,8 @@ def install_ml_dependencies_background():
             
             ml_packages = [
                 "sentence-transformers==2.5.1",
-                "huggingface_hub>=0.34.0"
+                "huggingface_hub>=0.34.0",
+                "beautifulsoup4==4.12.3"
             ]
             
             for package in ml_packages:
