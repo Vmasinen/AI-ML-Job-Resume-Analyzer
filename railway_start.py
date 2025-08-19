@@ -1,50 +1,56 @@
 #!/usr/bin/env python3
 """
-Railway startup script with auto ML dependency installation
+Railway startup script - starts immediately, installs ML deps in background
 """
 
 import os
 import subprocess
 import sys
+import threading
+import time
 import uvicorn
 
-def install_ml_dependencies():
-    """Install ML dependencies if they're missing."""
-    try:
-        import sentence_transformers
-        import huggingface_hub
-        print("✅ ML dependencies already installed")
-        return True
-    except ImportError:
-        print("🔧 Installing ML dependencies on-demand...")
-        
-        ml_packages = [
-            "sentence-transformers==2.5.1",
-            "huggingface_hub==0.21.4"
-        ]
-        
-        for package in ml_packages:
-            print(f"📦 Installing {package}...")
-            try:
-                subprocess.check_call([
-                    sys.executable, "-m", "pip", "install", package
-                ])
-                print(f"✅ Successfully installed {package}")
-            except subprocess.CalledProcessError as e:
-                print(f"❌ Failed to install {package}: {e}")
-                return False
-        
-        print("✅ All ML dependencies installed successfully!")
-        return True
+def install_ml_dependencies_background():
+    """Install ML dependencies in background thread."""
+    def install():
+        try:
+            import sentence_transformers
+            import huggingface_hub
+            print("✅ ML dependencies already installed")
+            return
+        except ImportError:
+            print("🔧 Installing ML dependencies in background...")
+            
+            ml_packages = [
+                "sentence-transformers==2.5.1",
+                "huggingface_hub==0.21.4"
+            ]
+            
+            for package in ml_packages:
+                print(f"📦 Installing {package}...")
+                try:
+                    subprocess.check_call([
+                        sys.executable, "-m", "pip", "install", package
+                    ])
+                    print(f"✅ Successfully installed {package}")
+                except subprocess.CalledProcessError as e:
+                    print(f"❌ Failed to install {package}: {e}")
+                    return
+            
+            print("✅ All ML dependencies installed successfully!")
+    
+    # Start installation in background thread
+    thread = threading.Thread(target=install, daemon=True)
+    thread.start()
 
 def main():
-    """Start the application with ML dependency check."""
+    """Start the application immediately."""
     print("🚀 Starting Graph RAG API...")
     
-    # Try to install ML dependencies if needed
-    install_ml_dependencies()
+    # Start ML dependency installation in background (non-blocking)
+    install_ml_dependencies_background()
     
-    # Start the server
+    # Start the server immediately
     port = int(os.getenv("PORT", "8003"))
     print(f"🌐 Starting server on port {port}")
     
