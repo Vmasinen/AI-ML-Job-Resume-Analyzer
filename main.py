@@ -20,8 +20,11 @@ import requests
 try:
     from bs4 import BeautifulSoup
     _HAS_BS4 = True
-except ImportError:
+    print("✅ BeautifulSoup imported successfully")
+except ImportError as e:
     _HAS_BS4 = False
+    print(f"⚠️  BeautifulSoup import failed: {e}")
+    print("💡 Try running: pip install beautifulsoup4")
 
 try:
     import smtplib
@@ -790,10 +793,12 @@ def scrape_text_from_url(url: str) -> str:
         for tag in body(["script", "style"]):
             tag.decompose()
         return (body.get_text("\n") or "").strip()
-    except ImportError:
-        print("⚠️  BeautifulSoup not available. Install with: pip install beautifulsoup4")
+    except ImportError as e:
+        print(f"⚠️  BeautifulSoup import error: {e}")
+        print("💡 Try running: pip install beautifulsoup4")
         return ""
-    except Exception:
+    except Exception as e:
+        print(f"⚠️  Error scraping URL {url}: {e}")
         return ""
 
 
@@ -885,8 +890,13 @@ def extract_job_location_from_html(html: str) -> str:
         if meta_location and meta_location.get("content"):
             return meta_location.get("content").strip()
             
+    except ImportError as e:
+        print(f"⚠️  BeautifulSoup import error in location extraction: {e}")
+        print("💡 Try running: pip install beautifulsoup4")
+        return ""
     except Exception as e:
-        print(f"Error extracting location: {e}")
+        print(f"⚠️  Error extracting location from HTML: {e}")
+        return ""
         pass
     return ""
 
