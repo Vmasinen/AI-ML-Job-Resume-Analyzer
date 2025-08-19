@@ -2459,8 +2459,9 @@ def extract_text_from_resume_upload(filename: str, content: bytes) -> str:
             for page in r.pages:
                 buf.append(page.extract_text() or "")
             return "\n".join(buf).strip()
-        except ImportError:
-            print("⚠️  pypdf not available. Install with: pip install pypdf")
+        except ImportError as e:
+            print(f"⚠️  pypdf not available: {e}")
+            print("💡 Install with: pip install pypdf")
             return ""
         except Exception:
             try:
@@ -3212,8 +3213,10 @@ async def analyze_job_vs_resume(
         try:
             html = http_get(job_link)
             html_loc = extract_job_location_from_html(html)
-        except Exception:
-            pass
+            print(f"🔍 HTML location extraction: '{html_loc}'")
+        except Exception as e:
+            print(f"⚠️  HTML location extraction failed: {e}")
+        
         entities = llm_extract_entities(job_text)
         job_title = entities.get("title") or ""
         job_company = entities.get("company") or ""
@@ -3222,7 +3225,10 @@ async def analyze_job_vs_resume(
             inferred = infer_location_from_title_and_text(job_title, job_text)
             if inferred:
                 job_location = inferred
+                print(f"🔍 Inferred location: '{inferred}'")
+        
         job_skills = entities.get("skills") or extract_skills_from_text(job_text)
+        print(f"🔍 Extracted job data: title='{job_title}', company='{job_company}', location='{job_location}', skills_count={len(job_skills)}")
         
         # Validate job data quality before processing
         job_data = {
@@ -3235,6 +3241,9 @@ async def analyze_job_vs_resume(
         }
         job_quality = validate_job_data_quality(job_data)
         print(f"🔍 Job data quality check: {job_quality['score']}% ({'PASSED' if job_quality['passed'] else 'FAILED'})")
+        if not job_quality['passed']:
+            print(f"🔍 Failed checks: {[k for k, v in job_quality['checks'].items() if not v]}")
+            print(f"🔍 Job data: title='{job_title}', company='{job_company}', location='{job_location}', skills_count={len(job_skills)}")
 
         # Resume text and skills
         content = await resume_file.read()
@@ -3447,14 +3456,17 @@ def validate_job_data_quality(job_data: Dict) -> Dict[str, any]:
         "location_check": bool(job_data.get('location', '').strip())
     }
     
+    # Debug: Print individual check results
+    print(f"🔍 Job quality checks: {quality_checks}")
+    
     passed_checks = sum(quality_checks.values())
     total_checks = len(quality_checks)
     quality_score = (passed_checks / total_checks) * 100
     
-    return {
-        "passed": quality_score >= 75,  # 75% threshold for jobs
-        "score": quality_score,
-        "checks": quality_checks,
+            return {
+            "passed": quality_score >= 75,  # 75% threshold for jobs
+            "score": quality_score,
+            "checks": quality_checks,
         "data_type": "job_posting",
         "validation_timestamp": datetime.now().isoformat()
     }

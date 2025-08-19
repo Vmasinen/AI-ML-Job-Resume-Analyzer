@@ -28,6 +28,6 @@ grpcio-tools==1.59.3
 # openai==1.86.0
 beautifulsoup4==4.12.3
 # python-docx==1.1.0
-# pypdf==5.1.0
+pypdf==5.1.0
 # pdfminer.six==20231228
 # mammoth==1.6.0
