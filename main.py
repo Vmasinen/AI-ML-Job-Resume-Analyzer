@@ -78,6 +78,52 @@ async def root():
 async def healthz():
     return {"status": "ok"}
 
+@app.get("/api/status")
+async def status():
+    """Check the status of all services."""
+    neo4j_status = "unknown"
+    milvus_status = "unknown"
+    
+    # Check Neo4j
+    try:
+        drv = create_driver()
+        if drv:
+            with drv.session() as s:
+                s.run("RETURN 1 AS test")
+            neo4j_status = "connected"
+        else:
+            neo4j_status = "failed"
+    except Exception as e:
+        neo4j_status = f"error: {str(e)}"
+    
+    # Check Milvus
+    try:
+        if _HAS_VECTOR_DB and MILVUS_URI and MILVUS_API_KEY:
+            ensure_vector_db_initialized()
+            if milvus_collection:
+                milvus_status = "connected"
+            else:
+                milvus_status = "failed"
+        else:
+            milvus_status = "not configured"
+    except Exception as e:
+        milvus_status = f"error: {str(e)}"
+    
+    return {
+        "status": "ok",
+        "services": {
+            "neo4j": neo4j_status,
+            "milvus": milvus_status
+        },
+        "environment": {
+            "neo4j_uri": NEO4J_URI,
+            "neo4j_user": NEO4J_USER,
+            "neo4j_password_set": bool(NEO4J_PASSWORD),
+            "milvus_uri_set": bool(MILVUS_URI),
+            "milvus_api_key_set": bool(MILVUS_API_KEY)
+        }
+    }
+
 driver: Optional[Driver] = None
 embedding_model: Optional[Any] = None  # Will be SentenceTransformer if available
 milvus_collection: Optional[Any] = None  # Will be Collection if available
@@ -101,6 +147,10 @@ def create_driver() -> Optional[Driver]:
     global driver
     if driver is None:
         try:
+            print(f"🔍 Attempting Neo4j connection to: {NEO4J_URI}")
+            print(f"🔍 Neo4j user: {NEO4J_USER}")
+            print(f"🔍 Neo4j password: {'*' * len(NEO4J_PASSWORD) if NEO4J_PASSWORD else 'NOT SET'}")
+            
             driver = GraphDatabase.driver(NEO4J_URI, auth=(NEO4J_USER, NEO4J_PASSWORD))
             # Test the connection with timeout
             with driver.session() as s:
@@ -108,6 +158,9 @@ def create_driver() -> Optional[Driver]:
             print("✅ Neo4j connection successful")
         except Exception as e:
             print(f"⚠️  Neo4j connection failed: {e}")
+            print(f"🔍 NEO4J_URI: {NEO4J_URI}")
+            print(f"🔍 NEO4J_USER: {NEO4J_USER}")
+            print(f"🔍 NEO4J_PASSWORD: {'SET' if NEO4J_PASSWORD else 'NOT SET'}")
             driver = None
     return driver
 
