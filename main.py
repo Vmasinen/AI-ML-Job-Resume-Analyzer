@@ -1093,7 +1093,20 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
     """Enhanced LLM extraction with multiple rounds and fallback strategies."""
     # Prefer LLM if available
     if not OPENAI_API_KEY or not _HAS_OPENAI:
-        return {"title": "", "company": "", "location": "", "skills": []}
+        # Enhanced fallback extraction when OpenAI is not available
+        fallback_skills = extract_skills_from_text(text)
+        
+        # Try to extract basic job info using regex patterns
+        title_match = re.search(r'(?:job title|position|role)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        company_match = re.search(r'(?:company|employer|organization)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        location_match = re.search(r'(?:location|place|city|remote|hybrid|onsite)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        
+        return {
+            "title": (title_match.group(1) if title_match else "").strip(),
+            "company": canonicalize_company((company_match.group(1) if company_match else "").strip()),
+            "location": canonicalize_location((location_match.group(1) if location_match else "").strip()),
+            "skills": fallback_skills,
+        }
     
     try:
         client = openai.OpenAI(api_key=OPENAI_API_KEY)
@@ -1173,12 +1186,18 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         
     except Exception as e:
         print(f"LLM extraction failed: {e}")
-        # Fallback to regex-based extraction
+        # Enhanced fallback to regex-based extraction
         fallback_skills = extract_skills_from_text(text)
+        
+        # Try to extract basic job info using regex patterns
+        title_match = re.search(r'(?:job title|position|role)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        company_match = re.search(r'(?:company|employer|organization)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        location_match = re.search(r'(?:location|place|city|remote|hybrid|onsite)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        
         return {
-            "title": "",
-            "company": "",
-            "location": "",
+            "title": (title_match.group(1) if title_match else "").strip(),
+            "company": canonicalize_company((company_match.group(1) if company_match else "").strip()),
+            "location": canonicalize_location((location_match.group(1) if location_match else "").strip()),
             "skills": fallback_skills,
         }
 
@@ -2665,9 +2684,12 @@ def get_bootcamp_recommendations(drv: Optional[Driver], missing_skills: List[str
                 """,
                 missing_skills=norm_missing
             )
+            
+            # Consume the result immediately to avoid "result has been consumed" errors
+            records = list(result)
         
         recommendations = []
-        for record in result:
+        for record in records:
             # Skip "All Access" subscription from direct recommendations
             if "all access" not in record["bootcamp_name"].lower():
                 recommendations.append({
@@ -2715,9 +2737,12 @@ def get_all_bootcamps(drv: Optional[Driver]) -> List[Dict[str, object]]:
                 ORDER BY bootcamp_name
                 """
             )
+            
+            # Consume the result immediately to avoid "result has been consumed" errors
+            records = list(result)
         
         bootcamps = []
-        for record in result:
+        for record in records:
             # Skip "All Access" subscription from general bootcamp list
             if "all access" not in record["bootcamp_name"].lower():
                 bootcamps.append({
@@ -3355,12 +3380,22 @@ async def analyze_job_vs_resume(
         # Get bootcamp recommendations based on missing skills (only if Neo4j is available)
         bootcamp_recommendations = []
         all_bootcamps = []
-        try:
-            bootcamp_recommendations = get_bootcamp_recommendations(drv, match["missing"])
-            all_bootcamps = get_all_bootcamps(drv)
-        except Exception as e:
-            print(f"Neo4j bootcamp query failed: {e}")
-            # Continue without bootcamp data
+        if drv:
+            try:
+                # Test Neo4j connection before making queries
+                with drv.session() as s:
+                    s.run("RETURN 1 AS test")
+                print("✅ Neo4j connection verified, fetching bootcamp data...")
+                
+                bootcamp_recommendations = get_bootcamp_recommendations(drv, match["missing"])
+                all_bootcamps = get_all_bootcamps(drv)
+                print(f"✅ Retrieved {len(bootcamp_recommendations)} bootcamp recommendations and {len(all_bootcamps)} total bootcamps")
+            except Exception as e:
+                print(f"❌ Neo4j bootcamp query failed: {e}")
+                print("💡 Continuing without bootcamp data - check Neo4j connection and credentials")
+                # Continue without bootcamp data
+        else:
+            print("⚠️ Neo4j driver not available - skipping bootcamp recommendations")
 
         # Send detailed analysis email
         email_sent = send_analysis_email(
