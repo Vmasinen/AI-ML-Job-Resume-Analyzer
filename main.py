@@ -979,14 +979,20 @@ def extract_company_from_html(html: str) -> str:
             company_match = re.search(r'(?:at|with|for)\s+([A-Z][A-Za-z0-9&\-\. ]{2,60})', title_text, re.IGNORECASE)
             if company_match:
                 company = company_match.group(1).strip()
-                if company and not _is_generic_company(company.lower()):
+                # Skip if it looks like a job title
+                if any(title_word in company.lower() for title_word in ['engineer', 'developer', 'specialist', 'analyst', 'manager', 'lead', 'architect', 'director']):
+                    pass
+                elif company and not _is_generic_company(company.lower()):
                     return canonicalize_company(company)
             
             # Look for "Company - Job" pattern
             company_match = re.search(r'^([A-Z][A-Za-z0-9&\-\. ]{2,60})\s*[-–]\s*', title_text)
             if company_match:
                 company = company_match.group(1).strip()
-                if company and not _is_generic_company(company.lower()):
+                # Skip if it looks like a job title
+                if any(title_word in company.lower() for title_word in ['engineer', 'developer', 'specialist', 'analyst', 'manager', 'lead', 'architect', 'director']):
+                    pass
+                elif company and not _is_generic_company(company.lower()):
                     return canonicalize_company(company)
         
         return ""
@@ -1219,6 +1225,11 @@ def canonicalize_company(name: str) -> str:
     # Remove common corporate suffixes for canonical display (keep main identity)
     norm_wo_suffix = re.sub(r"\b(inc\.?|llc|ltd\.?|corp\.?|co\.)\b$", "", norm, flags=re.IGNORECASE).strip()
     candidate = norm_wo_suffix or norm
+    
+    # Skip if it looks like a job title
+    if any(title_word in candidate.lower() for title_word in ['engineer', 'developer', 'specialist', 'analyst', 'manager', 'lead', 'architect', 'director', 'data engineer', 'software engineer']):
+        return ""
+    
     if _is_generic_company(candidate.lower()):
         return ""
     return candidate
@@ -1338,12 +1349,19 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         
         # Enhanced company extraction if still not found
         if not company_match:
-            # Look for company patterns in the first few lines
+            # Look for company patterns in the first few lines, but avoid job titles
             for line in lines[:3]:
+                # Skip lines that are likely job titles
+                if any(title_word in line.lower() for title_word in ['engineer', 'developer', 'specialist', 'analyst', 'manager', 'lead', 'architect', 'director']):
+                    continue
+                
                 # Pattern: "Company Name" or "Company, Inc." or "Company LLC"
                 company_candidates = re.findall(r'\b([A-Z][A-Za-z0-9&\-\. ]{2,60})\b(?:,?\s*(?:Inc|LLC|Ltd|Corp|Company|Co))?', line)
                 for candidate in company_candidates:
                     candidate = candidate.strip()
+                    # Skip if it looks like a job title
+                    if any(title_word in candidate.lower() for title_word in ['engineer', 'developer', 'specialist', 'analyst', 'manager', 'lead', 'architect', 'director']):
+                        continue
                     if len(candidate) > 2 and not _is_generic_company(candidate.lower()):
                         company_match = type('obj', (object,), {'group': lambda self, x: candidate})()
                         break
