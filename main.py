@@ -69,6 +69,15 @@ MILVUS_COLLECTION_NAME = os.getenv("MILVUS_COLLECTION_NAME", "job_market_embeddi
 
 app = FastAPI(title="Graph RAG for Jobs", version="0.1.0")
 
+# Super-simple health check for Railway
+@app.get("/")
+async def root():
+    return {"status": "ok", "message": "Graph RAG API is running"}
+
+@app.get("/healthz")
+async def healthz():
+    return {"status": "ok"}
+
 driver: Optional[Driver] = None
 embedding_model: Optional[Any] = None  # Will be SentenceTransformer if available
 milvus_collection: Optional[Any] = None  # Will be Collection if available
@@ -2667,14 +2676,9 @@ async def _startup():
     print("✅ Application startup complete - ready to serve requests")
 
 
-@app.get("/")
-async def root_index():
-    # Simple health check for Railway
-    return {"status": "healthy", "message": "Graph RAG API is running", "version": "0.1.0"}
-
 @app.get("/health")
 async def simple_health():
-    # Simple health check for Railway
+    # Ultra-simple health check for Railway - no dependencies
     return {"status": "healthy", "message": "Graph RAG API is running", "version": "0.1.0"}
 
 @app.get("/ui")
