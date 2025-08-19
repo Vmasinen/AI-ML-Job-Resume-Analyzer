@@ -374,7 +374,7 @@
 
                 <div class="form-group">
                     <label for="jobLinkInput">Job Link (optional)</label>
-                    <input type="url" id="jobLinkInput" name="jobLinkInput" placeholder="https://example.com/job-posting">
+                    <input type="url" id="jobLinkInput" name="jobLinkInput" placeholder="https://example.com/job-posting" autocomplete="off">
                     <small class="file-help">If provided, we will scrape the job description from this link.</small>
                 </div>
                 
@@ -395,7 +395,7 @@
                 
                 <div class="form-group">
                     <label for="emailLink">Email <span class="required">*</span></label>
-                    <input type="email" id="emailLink" name="emailLink" placeholder="Enter email address for analysis report" required>
+                    <input type="email" id="emailLink" name="emailLink" placeholder="Enter email address for analysis report" required autocomplete="off">
                     <div class="validation-error" id="emailLinkError">Valid email address is required</div>
                 </div>
                 
@@ -642,6 +642,17 @@
                         result.missing_keywords,
                         result.match_analysis.matched_keywords
                     );
+                    // Clear inputs after successful submission
+                    const linkInput = document.getElementById('jobLinkInput');
+                    const emailInput = document.getElementById('emailLink');
+                    const resumeInput = document.getElementById('resumeFileLink');
+                    if (linkInput) linkInput.value = '';
+                    if (emailInput) emailInput.value = '';
+                    if (resumeInput) {
+                        resumeInput.value = '';
+                        // Also reset files to ensure browser clears selection
+                        resumeInput.files = new DataTransfer().files;
+                    }
                 } else {
                     showError(result.detail || 'Analysis failed. Please try again.');
                 }

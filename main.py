@@ -1021,8 +1021,34 @@ def normalize_skill(skill: str) -> str:
     return syn.get(s, s)
 
 
+GENERIC_COMPANY_NAMES = {
+    "website", "careers", "jobgether", "indeed", "linkedin", "glassdoor",
+    "ziprecruiter", "smartrecruiters", "greenhouse", "workday", "lever",
+    "monster", "naukri", "talent.com", "dice"
+}
+
+def _is_generic_company(name_lower: str) -> bool:
+    if not name_lower:
+        return True
+    if name_lower in GENERIC_COMPANY_NAMES:
+        return True
+    # Treat obvious aggregator domain-like tokens as generic
+    if any(tok in name_lower for tok in ["http", ".com", ".io", ".co", ".net", ".org"]):
+        return True
+    return False
+
 def canonicalize_company(name: str) -> str:
-    return (name or "").strip()
+    raw = (name or "").strip()
+    if not raw:
+        return ""
+    # Normalize whitespace and remove trailing punctuation
+    norm = re.sub(r"\s+", " ", raw).strip().strip("-•|,;:.")
+    # Remove common corporate suffixes for canonical display (keep main identity)
+    norm_wo_suffix = re.sub(r"\b(inc\.?|llc|ltd\.?|corp\.?|co\.)\b$", "", norm, flags=re.IGNORECASE).strip()
+    candidate = norm_wo_suffix or norm
+    if _is_generic_company(candidate.lower()):
+        return ""
+    return candidate
 
 
 def canonicalize_location(location: str) -> str:
@@ -1096,15 +1122,56 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         # Enhanced fallback extraction when OpenAI is not available
         fallback_skills = extract_skills_from_text(text)
         
-        # Try to extract basic job info using regex patterns
-        title_match = re.search(r'(?:job title|position|role)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
-        company_match = re.search(r'(?:company|employer|organization)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
-        location_match = re.search(r'(?:location|place|city|remote|hybrid|onsite)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        # Try to extract basic job info using improved regex patterns
+        # Prefer parsing the first non-empty line like: "Title at Company"
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]
+        header_line = (lines[0] if lines else "")[:200]
+        
+        title_match = None
+        company_match = None
+        
+        # Pattern: "<Title> at <Company>"
+        m = re.search(r'^([^\r\n]{3,80}?)\s+(?:at|with|for)\s+([^\r\n]{2,60})$', header_line, re.IGNORECASE)
+        if m:
+            title_match = m
+            company_match = m
+        else:
+            # Look for job title - try multiple patterns on header
+            title_match = re.search(r'^([A-Z][A-Za-z0-9\s/&\-]{3,60})\b', header_line)
+            # Company near the beginning after "at"/"with"
+            company_match = re.search(r'(?:^|\s)(?:at|with)\s+([^\r\n]{2,60})$', header_line, re.IGNORECASE)
+            
+            # Fallbacks scanning a bit more text but still line-bounded (no newlines)
+            if not title_match:
+                title_match = re.search(r'^([A-Z][A-Za-z0-9\s/&\-]{3,60}?)(?:developer|engineer|specialist|analyst|manager|lead|architect)\b', header_line, re.IGNORECASE)
+            if not company_match:
+                m2 = re.search(r'\b([A-Z][A-Za-z0-9&\-\. ]{2,60})\b\s+(?:is|seeks|looking|hiring)\b', text[:400], re.IGNORECASE)
+                if m2:
+                    company_match = m2
+        
+        # Look for location - try multiple patterns
+        location_match = re.search(r'locations?:\s*([A-Z]{2}(?:\s*,\s*[A-Z]{2})*)', text, re.IGNORECASE)
+        if not location_match:
+            # Try to find location in parentheses
+            location_match = re.search(r'\(([A-Za-z\s,]{2,30})\)', text)
+        if not location_match:
+            # Look for state abbreviations or common location patterns
+            location_match = re.search(r'([A-Z]{2}|[A-Za-z\s,]{2,30})\s*(?:remote|hybrid|onsite)', text, re.IGNORECASE)
+        
+        extracted_title = (title_match.group(1) if title_match else "").strip()
+        extracted_company = canonicalize_company((company_match.group(1) if company_match else "").strip())
+        extracted_location = canonicalize_location((location_match.group(1) if location_match else "").strip())
+        
+        # Debug: Print what was extracted
+        print(f"🔍 Regex extraction results (fallback):")
+        print(f"   Title match: {title_match.group(1) if title_match else 'None'}")
+        print(f"   Company match: {company_match.group(1) if company_match else 'None'}")
+        print(f"   Location match: {location_match.group(1) if location_match else 'None'}")
         
         return {
-            "title": (title_match.group(1) if title_match else "").strip(),
-            "company": canonicalize_company((company_match.group(1) if company_match else "").strip()),
-            "location": canonicalize_location((location_match.group(1) if location_match else "").strip()),
+            "title": extracted_title,
+            "company": extracted_company,
+            "location": extracted_location,
             "skills": fallback_skills,
         }
     
@@ -1119,7 +1186,7 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         )
         
         resp1 = client.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": "You are a job information extractor. Return ONLY valid JSON with keys: title, company, location, skills."},
                 {"role": "user", "content": prompt1},
@@ -1146,7 +1213,7 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
             )
             
             resp2 = client.chat.completions.create(
-                model="gpt-3.5-turbo",
+                model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": "Extract technical skills. Return ONLY valid JSON with key 'skills'."},
                     {"role": "user", "content": prompt2},
@@ -1189,15 +1256,48 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         # Enhanced fallback to regex-based extraction
         fallback_skills = extract_skills_from_text(text)
         
-        # Try to extract basic job info using regex patterns
-        title_match = re.search(r'(?:job title|position|role)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
-        company_match = re.search(r'(?:company|employer|organization)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
-        location_match = re.search(r'(?:location|place|city|remote|hybrid|onsite)[:\s]*([^\n\r]+)', text, re.IGNORECASE)
+        # Try to extract basic job info using improved regex patterns
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]
+        header_line = (lines[0] if lines else "")[:200]
+        
+        title_match = None
+        company_match = None
+        
+        m = re.search(r'^([^\r\n]{3,80}?)\s+(?:at|with|for)\s+([^\r\n]{2,60})$', header_line, re.IGNORECASE)
+        if m:
+            title_match = m
+            company_match = m
+        else:
+            title_match = re.search(r'^([A-Z][A-Za-z0-9\s/&\-]{3,60})\b', header_line)
+            company_match = re.search(r'(?:^|\s)(?:at|with)\s+([^\r\n]{2,60})$', header_line, re.IGNORECASE)
+            if not title_match:
+                title_match = re.search(r'^([A-Z][A-Za-z0-9\s/&\-]{3,60}?)(?:developer|engineer|specialist|analyst|manager|lead|architect)\b', header_line, re.IGNORECASE)
+            if not company_match:
+                m2 = re.search(r'\b([A-Z][A-Za-z0-9&\-\. ]{2,60})\b\s+(?:is|seeks|looking|hiring)\b', text[:400], re.IGNORECASE)
+                if m2:
+                    company_match = m2
+        
+        # Look for location - try multiple patterns
+        location_match = re.search(r'locations?:\s*([A-Z]{2}(?:\s*,\s*[A-Z]{2})*)', text, re.IGNORECASE)
+        if not location_match:
+            location_match = re.search(r'\(([A-Za-z\s,]{2,30})\)', text)
+        if not location_match:
+            location_match = re.search(r'([A-Z]{2}|[A-Za-z\s,]{2,30})\s*(?:remote|hybrid|onsite)', text, re.IGNORECASE)
+        
+        extracted_title = (title_match.group(1) if title_match else "").strip()
+        extracted_company = canonicalize_company((company_match.group(1) if company_match else "").strip())
+        extracted_location = canonicalize_location((location_match.group(1) if location_match else "").strip())
+        
+        # Debug: Print what was extracted
+        print(f"🔍 Regex extraction results (exception fallback):")
+        print(f"   Title match: {title_match.group(1) if title_match else 'None'}")
+        print(f"   Company match: {company_match.group(1) if company_match else 'None'}")
+        print(f"   Location match: {location_match.group(1) if location_match else 'None'}")
         
         return {
-            "title": (title_match.group(1) if title_match else "").strip(),
-            "company": canonicalize_company((company_match.group(1) if company_match else "").strip()),
-            "location": canonicalize_location((location_match.group(1) if location_match else "").strip()),
+            "title": extracted_title,
+            "company": extracted_company,
+            "location": extracted_location,
             "skills": fallback_skills,
         }
 
@@ -1233,15 +1333,22 @@ def upsert_job(
             """
             MERGE (j:Job {id: $id})
             ON CREATE SET j.title = $title, j.url = $url, j.text = $text, j.location = $location
-            ON MATCH SET j.title = coalesce(j.title, $title), j.url = coalesce(j.url, $url), j.location = $location
+            ON MATCH SET
+                j.title = CASE WHEN (j.title IS NULL OR j.title = '') AND ($title IS NOT NULL AND $title <> '') THEN $title ELSE j.title END,
+                j.url = CASE WHEN (j.url IS NULL OR j.url = '') AND ($url IS NOT NULL AND $url <> '') THEN $url ELSE j.url END,
+                j.location = CASE WHEN ($location IS NOT NULL AND $location <> '') THEN $location ELSE j.location END
             WITH j
             OPTIONAL MATCH (j)-[rel:JOB_AT_LOCATION]->(:Location)
             DELETE rel
             WITH j
-            MERGE (c:Company {name: $company})
-            MERGE (l:Location {name: $location})
-            MERGE (c)-[:COMPANY_HAS_JOB]->(j)
-            MERGE (j)-[:JOB_AT_LOCATION]->(l)
+            FOREACH(_ IN CASE WHEN $company <> '' THEN [1] ELSE [] END |
+                MERGE (c:Company {name: $company})
+                MERGE (c)-[:COMPANY_HAS_JOB]->(j)
+            )
+            FOREACH(_ IN CASE WHEN $location <> '' THEN [1] ELSE [] END |
+                MERGE (l:Location {name: $location})
+                MERGE (j)-[:JOB_AT_LOCATION]->(l)
+            )
             WITH j
             UNWIND $skills AS sk
             MERGE (k:Skill {name: sk})
@@ -1410,13 +1517,16 @@ async def process_chat_question(question: str, drv=None) -> Dict[str, Any]:
                     
                     query = f"""
                         MATCH (c:Company)-[:COMPANY_HAS_JOB]->(j:Job)
-                        WHERE c.name IS NOT NULL AND c.name <> 'Unknown' AND ({role_filter}){location_filter}
+                        WHERE c.name IS NOT NULL
+                          AND c.name <> 'Unknown'
+                          AND NOT toLower(c.name) IN $generic
+                          AND ({role_filter}){location_filter}
                         RETURN c.name AS company, count(j) AS job_count
                         ORDER BY job_count DESC
                         LIMIT 10
                     """
                     
-                    result = s.run(query)
+                    result = s.run(query, generic=list(GENERIC_COMPANY_NAMES))
                     companies = []
                     for record in result:
                         company_name = record["company"]
@@ -1445,12 +1555,15 @@ async def process_chat_question(question: str, drv=None) -> Dict[str, Any]:
                     # Query for companies requiring specific skills
                     query = f"""
                         MATCH (c:Company)-[:COMPANY_HAS_JOB]->(j:Job)-[:JOB_REQUIRES_SKILL]->(s:Skill)
-                        WHERE c.name IS NOT NULL AND c.name <> 'Unknown' AND toLower(s.name) IN $skills{location_filter}
+                        WHERE c.name IS NOT NULL
+                          AND c.name <> 'Unknown'
+                          AND NOT toLower(c.name) IN $generic
+                          AND toLower(s.name) IN $skills{location_filter}
                         RETURN c.name AS company, count(j) AS job_count
                         ORDER BY job_count DESC
                         LIMIT 10
                     """
-                    result = s.run(query, skills=skills_in_question)
+                    result = s.run(query, skills=skills_in_question, generic=list(GENERIC_COMPANY_NAMES))
                     
                     companies = []
                     for record in result:
@@ -1478,12 +1591,14 @@ async def process_chat_question(question: str, drv=None) -> Dict[str, Any]:
                     # General company analysis
                     query = f"""
                         MATCH (c:Company)-[:COMPANY_HAS_JOB]->(j:Job)
-                        WHERE c.name IS NOT NULL AND c.name <> 'Unknown'{location_filter}
+                        WHERE c.name IS NOT NULL
+                          AND c.name <> 'Unknown'
+                          AND NOT toLower(c.name) IN $generic{location_filter}
                         RETURN c.name AS company, count(j) AS job_count
                         ORDER BY job_count DESC
                         LIMIT 10
                     """
-                    result = s.run(query)
+                    result = s.run(query, generic=list(GENERIC_COMPANY_NAMES))
                     
                     companies = []
                     for record in result:
@@ -1912,6 +2027,22 @@ def enhance_response_with_openai(question: str, graph_data: Dict) -> Dict:
                 "sources": sources
             }
         
+        # If companies are present, limit payload to top 5 by job_count to reduce prompt size
+        data_for_prompt = data
+        if isinstance(data.get("companies"), list) and data["companies"]:
+            try:
+                top5 = sorted(data["companies"], key=lambda x: x.get("count", 0), reverse=True)[:5]
+                # Log concise payload for debug
+                try:
+                    print("📦 Top 5 companies payload:", [(c.get("name"), c.get("count")) for c in top5])
+                except Exception:
+                    pass
+                data_for_prompt = dict(data)
+                data_for_prompt["companies"] = top5
+            except Exception as _e:
+                # If sorting fails, fall back to original data
+                data_for_prompt = data
+
         prompt = f"""
         You are a helpful AI assistant that provides insights about the job market and career development based on a knowledge graph.
 
@@ -1928,7 +2059,7 @@ def enhance_response_with_openai(question: str, graph_data: Dict) -> Dict:
         User Question: {question}
 
         Available Data from Knowledge Graph:
-        {format_data_for_prompt(data)}
+        {format_data_for_prompt(data_for_prompt)}
 
         Sources: {', '.join(sources)}
 
@@ -1943,28 +2074,51 @@ def enhance_response_with_openai(question: str, graph_data: Dict) -> Dict:
         Response:
         """
         
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "You are a helpful career advisor and job market analyst. You only provide general career advice and job market insights. You never ask for or discuss personal information."},
-                {"role": "user", "content": prompt}
-            ],
-            max_tokens=500,
-            temperature=0.7,
-        )
-        
-        # Add null checks for OpenAI response
-        if response and response.choices and len(response.choices) > 0 and response.choices[0] and response.choices[0].message:
-            return {
-                "response": response.choices[0].message.content.strip(),
-                "sources": sources
-            }
-        else:
-            print("⚠️ OpenAI response is empty or malformed")
-            return {
-                "response": format_graph_data_response(graph_data.get("data", {}), graph_data.get("sources", [])),
-                "sources": graph_data.get("sources", [])
-            }
+        def _call_openai(prompt_text: str, max_toks: int = 600, temp: float = 0.2):
+            return client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "You are a helpful career advisor and job market analyst. You only provide general career advice and job market insights. You never ask for or discuss personal information."},
+                    {"role": "user", "content": prompt_text}
+                ],
+                max_tokens=max_toks,
+                temperature=temp,
+            )
+
+        # First attempt with full (but trimmed) data
+        response = _call_openai(prompt, max_toks=600, temp=0.2)
+
+        def _extract_text(resp):
+            try:
+                return (resp.choices[0].message.content or "").strip()
+            except Exception:
+                return ""
+
+        text = _extract_text(response)
+        if text:
+            return {"response": text, "sources": sources}
+
+        # Retry once with a simplified prompt focusing only on top 5 companies
+        companies_for_retry = data_for_prompt.get("companies", []) if isinstance(data_for_prompt, dict) else []
+        if companies_for_retry:
+            compact_lines = [f"- {c.get('name','Unknown')} ({c.get('count',0)} jobs)" for c in companies_for_retry[:5]]
+            compact_payload = "\n".join(compact_lines)
+            compact_prompt = (
+                "Provide a concise answer to the user's question using ONLY these companies from the knowledge graph.\n\n"
+                f"User Question: {question}\n\nCompanies:\n{compact_payload}\n\n"
+                "Answer clearly and briefly, listing the companies and any relevant grouping by role/location if implied by the question."
+            )
+            print("🔁 Retrying OpenAI enhancement with compact payload (top 5 companies)")
+            response2 = _call_openai(compact_prompt, max_toks=400, temp=0.2)
+            text2 = _extract_text(response2)
+            if text2:
+                return {"response": text2, "sources": sources}
+
+        print("⚠️ OpenAI response empty after retry; using fallback formatting")
+        return {
+            "response": format_graph_data_response(graph_data.get("data", {}), graph_data.get("sources", [])),
+            "sources": graph_data.get("sources", [])
+        }
         
     except Exception as e:
         print(f"OpenAI enhancement failed: {e}")
@@ -3236,6 +3390,17 @@ async def analyze_job_vs_resume(
         if not resume_file:
             raise HTTPException(status_code=400, detail="resume_file is required")
 
+        # Require Neo4j to be available before proceeding with any analysis
+        drv = create_driver()
+        if not drv:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Neo4j is unavailable. Analysis requires an active Neo4j connection. "
+                    "Set NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD and ensure the database is reachable."
+                ),
+            )
+
         # Job text and entities
         job_text = scrape_text_from_url(job_link)
         if not job_text or len(job_text) < 50:
@@ -3303,8 +3468,7 @@ async def analyze_job_vs_resume(
         resume_quality = validate_resume_data_quality(resume_data)
         print(f"🔍 Resume data quality check: {resume_quality['score']}% ({'PASSED' if resume_quality['passed'] else 'FAILED'})")
 
-        # Upserts
-        drv = create_driver()
+        # Upserts (Neo4j is guaranteed available by the earlier guard)
         job_id = upsert_job(drv, job_title, job_company, job_location, job_skills, job_url=job_link, job_text=job_text)
         resume_id = upsert_resume(drv, resume_text, resume_skills, filename=resume_file.filename or "")
 

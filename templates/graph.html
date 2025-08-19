@@ -427,7 +427,7 @@
         <div class="row">
           <div class="col">
             <label for="job_link">Job Link</label>
-            <input type="text" id="job_link" name="job_link" placeholder="https://..." required />
+            <input type="text" id="job_link" name="job_link" placeholder="https://..." required autocomplete="off" />
           </div>
           <div class="col">
             <label for="resume_file">Resume (.pdf or .docx)</label>
@@ -437,7 +437,7 @@
          <div class="row">
            <div class="col">
              <label for="email">Email Address</label>
-             <input type="email" id="email" name="email" placeholder="your.email@example.com" required />
+             <input type="email" id="email" name="email" placeholder="your.email@example.com" required autocomplete="off" />
              <div class="muted">Detailed analysis will be sent to this email address</div>
            </div>
          </div>
@@ -591,6 +591,16 @@
                           // Note: Detailed bootcamp recommendations are sent via email
         
         analyzeResult.innerHTML = resultHTML;
+        // Clear inputs after successful analysis
+        const linkEl = document.getElementById('job_link');
+        const emailEl = document.getElementById('email');
+        const resumeEl = document.getElementById('resume_file');
+        if (linkEl) linkEl.value = '';
+        if (emailEl) emailEl.value = '';
+        if (resumeEl) {
+          resumeEl.value = '';
+          resumeEl.files = new DataTransfer().files;
+        }
       } catch (err) {
         // Re-enable the form on error too
         submitBtn.disabled = false;
