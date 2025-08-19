@@ -19,9 +19,9 @@ pymilvus==2.3.6
 grpcio==1.59.3
 grpcio-tools==1.59.3
 
-# ML dependencies (will be installed on-demand)
-# sentence-transformers==2.5.1
-# huggingface_hub==0.21.4
+# ML dependencies (essential for vector search)
+sentence-transformers==2.5.1
+huggingface_hub==0.21.4
 
 # Optional features (commented out to reduce build time)
 # python-dotenv==1.0.1
