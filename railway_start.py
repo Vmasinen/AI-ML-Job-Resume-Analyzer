@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Railway startup script - starts app and installs ML deps in background
+Railway startup script - starts app after ML deps and vector DB are ready
 """
 
 import os
@@ -50,7 +50,7 @@ def install_ml_dependencies_and_init_vector_db():
                         print(f"❌ Failed to install {package}: {e2}")
                         return False
         
-        # Now initialize vector database immediately after ML dependencies
+        # Now initialize vector database after ML dependencies
         print("🔄 Initializing vector database after ML dependencies...")
         try:
             # Import ML dependencies directly here
@@ -121,7 +121,7 @@ def install_ml_dependencies_and_init_vector_db():
         return False
 
 def main():
-    """Start the application after ML dependencies are ready."""
+    """Start the application after ML dependencies and vector DB are ready."""
     print("🚀 Starting Graph RAG API...")
     
     # Detect Railway environment
@@ -129,7 +129,8 @@ def main():
         os.getenv("RAILWAY_ENVIRONMENT") == "production" or
         os.getenv("RAILWAY_PROJECT_ID") or
         os.getenv("RAILWAY_SERVICE_ID") or
-        "railway" in os.getenv("HOSTNAME", "").lower()
+        "railway" in os.getenv("HOSTNAME", "").lower() or
+        os.getenv("FORCE_RAILWAY_MODE") == "1"  # For testing Railway behavior locally
     )
     
     if is_railway:

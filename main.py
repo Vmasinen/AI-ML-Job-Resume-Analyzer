@@ -88,8 +88,7 @@ async def healthz():
 
 @app.get("/railway-health")
 async def railway_health():
-    """Railway-specific health check that forces vector database initialization."""
-    global _HAS_VECTOR_DB
+    """Railway-specific health check - responds immediately, doesn't block on ML deps."""
     try:
         print(f"🔍 Railway health check - Environment variables:")
         print(f"   RAILWAY_ENVIRONMENT: {os.getenv('RAILWAY_ENVIRONMENT')}")
@@ -100,46 +99,38 @@ async def railway_health():
         print(f"   Current _HAS_VECTOR_DB: {_HAS_VECTOR_DB}")
         print(f"   Current milvus_collection: {milvus_collection is not None}")
         
-        # Force vector database initialization in Railway
+        # Check if we're in Railway environment
         if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID"):
-            print("🚂 Railway environment detected - forcing vector DB initialization...")
+            print("🚂 Railway environment detected - checking ML status...")
             
-            # Ensure ML imports are available
-            if not _HAS_VECTOR_DB:
-                try:
-                    print("📦 Importing ML dependencies...")
-                    from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
-                    from sentence_transformers import SentenceTransformer
-                    _HAS_VECTOR_DB = True
-                    print("✅ ML imports enabled for Railway health check")
-                except Exception as e:
-                    print(f"❌ ML imports failed: {e}")
-                    return {"status": "error", "message": f"ML imports failed: {e}"}
-            
-            # Initialize vector database
-            print("🔄 Calling ensure_vector_db_initialized()...")
-            ensure_vector_db_initialized()
-            
-            print(f"🔍 After initialization - milvus_collection: {milvus_collection is not None}")
-            
-            if milvus_collection:
+            # Return status based on current ML availability (don't block)
+            if _HAS_VECTOR_DB and milvus_collection:
                 return {
                     "status": "healthy",
                     "railway": True,
                     "vector_database": "initialized",
                     "milvus_collection": True,
-                    "collection_name": milvus_collection.name if milvus_collection else None
+                    "collection_name": milvus_collection.name if milvus_collection else None,
+                    "message": "ML dependencies and vector database ready"
+                }
+            elif _HAS_VECTOR_DB:
+                return {
+                    "status": "healthy",
+                    "railway": True,
+                    "vector_database": "ml_ready_but_not_initialized",
+                    "milvus_collection": False,
+                    "message": "ML dependencies ready, vector database will initialize on first use"
                 }
             else:
                 return {
                     "status": "warning",
                     "railway": True,
-                    "vector_database": "failed_to_initialize",
+                    "vector_database": "not_initialized",
                     "milvus_collection": False,
-                    "error": "Collection not available after initialization"
+                    "message": "Server is running but vector database is not ready"
                 }
         else:
-            return {"status": "ok", "railway": False}
+            return {"status": "ok", "railway": False, "message": "Not in Railway environment"}
             
     except Exception as e:
         print(f"❌ Railway health check failed: {e}")
@@ -353,15 +344,14 @@ def init_vector_database() -> None:
         return
     
     try:
-        # Ensure ML dependencies are imported (in case they were deferred)
-        if os.getenv("DEFER_ML_IMPORTS") == "1":
-            try:
-                from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
-                from sentence_transformers import SentenceTransformer
-                print("✅ ML dependencies imported for vector DB initialization")
-            except Exception as e:
-                print(f"⚠️  Failed to import ML dependencies: {e}")
-                return
+        # Ensure ML dependencies are imported within this function to avoid scope issues
+        try:
+            from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+            from sentence_transformers import SentenceTransformer
+            print("✅ ML dependencies available for vector DB initialization")
+        except Exception as e:
+            print(f"⚠️  Failed to import ML dependencies: {e}")
+            return
         
         # Initialize embedding model
         print("🔄 Loading sentence transformer model...")
