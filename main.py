@@ -89,6 +89,7 @@ async def healthz():
 @app.get("/railway-health")
 async def railway_health():
     """Railway-specific health check that forces vector database initialization."""
+    global _HAS_VECTOR_DB
     try:
         print(f"🔍 Railway health check - Environment variables:")
         print(f"   RAILWAY_ENVIRONMENT: {os.getenv('RAILWAY_ENVIRONMENT')}")
@@ -107,7 +108,6 @@ async def railway_health():
             if not _HAS_VECTOR_DB:
                 try:
                     print("📦 Importing ML dependencies...")
-                    global _HAS_VECTOR_DB
                     from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
                     from sentence_transformers import SentenceTransformer
                     _HAS_VECTOR_DB = True
@@ -150,6 +150,7 @@ async def railway_health():
 @app.post("/force-vector-init")
 async def force_vector_init():
     """Force vector database initialization - useful for debugging."""
+    global _HAS_VECTOR_DB
     try:
         print("🚀 Force vector database initialization requested...")
         
@@ -176,7 +177,6 @@ async def force_vector_init():
                     ])
                     print("✅ Marshmallow updated")
                 
-                global _HAS_VECTOR_DB
                 from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
                 from sentence_transformers import SentenceTransformer
                 _HAS_VECTOR_DB = True
@@ -1070,7 +1070,7 @@ def extract_company_from_html(html: str) -> str:
         for tag in soup.find_all("script", {"type": "application/ld+json"}):
             try:
                 data = json.loads(tag.string or "{}")
-    except Exception:
+            except Exception:
                 continue
             
             candidates = []
@@ -1234,8 +1234,6 @@ def extract_job_location_from_html(html: str) -> str:
     except Exception as e:
         print(f"⚠️  Error extracting location from HTML: {e}")
         return ""
-        pass
-    return ""
 
 
 def normalize_skill(skill: str) -> str:
@@ -2483,10 +2481,10 @@ def enhance_response_with_openai(question: str, graph_data: Dict) -> Dict:
                 return {"response": text2, "sources": sources}
 
         print("⚠️ OpenAI response empty after retry; using fallback formatting")
-            return {
-                "response": format_graph_data_response(graph_data.get("data", {}), graph_data.get("sources", [])),
-                "sources": graph_data.get("sources", [])
-            }
+        return {
+            "response": format_graph_data_response(graph_data.get("data", {}), graph_data.get("sources", [])),
+            "sources": graph_data.get("sources", [])
+        }
         
     except Exception as e:
         print(f"OpenAI enhancement failed: {e}")
@@ -3319,7 +3317,7 @@ async def _startup():
                         print("✅ Vector database initialized successfully in Railway")
                     else:
                         print("⚠️ Vector database initialization deferred in Railway")
-    except Exception as e:
+                except Exception as e:
                     print(f"⚠️ Railway vector DB init failed: {e}")
                     print("   Will initialize on first use")
             else:
@@ -3644,9 +3642,9 @@ async def graph_rag_chat(request: ChatRequest):
         if _HAS_VECTOR_DB:
             # Try to initialize vector database if not already done
             if ensure_vector_db_initialized() and milvus_collection:
-            print("🔍 Performing vector search...")
-            vector_results = vector_search(request.question, top_k=5)
-            print(f"📊 Vector results: {len(vector_results)} matches found")
+                print("🔍 Performing vector search...")
+                vector_results = vector_search(request.question, top_k=5)
+                print(f"📊 Vector results: {len(vector_results)} matches found")
             else:
                 print("⚠️  Vector database not available for search")
         else:
@@ -3902,47 +3900,47 @@ async def analyze_job_vs_resume(
         if _HAS_VECTOR_DB:
             # Ensure vector database is initialized before storing embeddings
             if ensure_vector_db_initialized() and milvus_collection:
-            try:
-                # Store job with quality metrics
-                job_content = f"Job: {job_title} at {job_company}. {job_text[:500]}..."  # Truncate for vectorization
-                if job_skills:
-                    job_content += f" Skills: {', '.join(job_skills[:10])}"  # Limit skills for vectorization
-                
-                store_embedding(
-                    text_id=f"job_{job_id}",
-                    text_type="job_posting",
-                    text_content=job_content,
-                    metadata={
-                        "job_title": job_title,
-                        "company": job_company,
-                        "location": job_location,
-                        "text_quality_score": job_text_quality["score"],
-                        "data_quality_score": job_quality["score"],
-                        "validation_timestamp": job_quality["validation_timestamp"]
-                    }
-                )
-                print(f"✅ Job vectorized with quality metrics")
-                
-                # Store resume with quality metrics
-                resume_content = f"Resume: {resume_file.filename}. {resume_text[:500]}..."  # Truncate for vectorization
-                if resume_skills:
-                    resume_content += f" Skills: {', '.join(resume_skills[:10])}"  # Limit skills for vectorization
-                
-                store_embedding(
-                    text_id=f"resume_{resume_id}",
-                    text_type="resume",
-                    text_content=resume_content,
-                    metadata={
-                        "filename": resume_file.filename or "",
-                        "text_quality_score": resume_text_quality["score"],
-                        "data_quality_score": resume_quality["score"],
-                        "validation_timestamp": resume_quality["validation_timestamp"]
-                    }
-                )
-                print(f"✅ Resume vectorized with quality metrics")
-                
-            except Exception as e:
-                print(f"❌ Failed to vectorize data: {e}")
+                try:
+                    # Store job with quality metrics
+                    job_content = f"Job: {job_title} at {job_company}. {job_text[:500]}..."  # Truncate for vectorization
+                    if job_skills:
+                        job_content += f" Skills: {', '.join(job_skills[:10])}"  # Limit skills for vectorization
+                    
+                    store_embedding(
+                        text_id=f"job_{job_id}",
+                        text_type="job_posting",
+                        text_content=job_content,
+                        metadata={
+                            "job_title": job_title,
+                            "company": job_company,
+                            "location": job_location,
+                            "text_quality_score": job_text_quality["score"],
+                            "data_quality_score": job_quality["score"],
+                            "validation_timestamp": job_quality["validation_timestamp"]
+                        }
+                    )
+                    print(f"✅ Job vectorized with quality metrics")
+                    
+                    # Store resume with quality metrics
+                    resume_content = f"Resume: {resume_file.filename}. {resume_text[:500]}..."  # Truncate for vectorization
+                    if resume_skills:
+                        resume_content += f" Skills: {', '.join(resume_skills[:10])}"  # Limit skills for vectorization
+                    
+                    store_embedding(
+                        text_id=f"resume_{resume_id}",
+                        text_type="resume",
+                        text_content=resume_content,
+                        metadata={
+                            "filename": resume_file.filename or "",
+                            "text_quality_score": resume_text_quality["score"],
+                            "data_quality_score": resume_quality["score"],
+                            "validation_timestamp": resume_quality["validation_timestamp"]
+                        }
+                    )
+                    print(f"✅ Resume vectorized with quality metrics")
+                    
+                except Exception as e:
+                    print(f"❌ Failed to vectorize data: {e}")
 
         # Compute match and write relationship (only if Neo4j is available)
         match = compute_match(resume_skills, job_skills)
@@ -3973,19 +3971,19 @@ async def analyze_job_vs_resume(
         bootcamp_recommendations = []
         all_bootcamps = []
         if drv:
-        try:
+            try:
                 # Test Neo4j connection before making queries
                 with drv.session() as s:
                     s.run("RETURN 1 AS test")
                 print("✅ Neo4j connection verified, fetching bootcamp data...")
                 
-            bootcamp_recommendations = get_bootcamp_recommendations(drv, match["missing"])
-            all_bootcamps = get_all_bootcamps(drv)
+                bootcamp_recommendations = get_bootcamp_recommendations(drv, match["missing"])
+                all_bootcamps = get_all_bootcamps(drv)
                 print(f"✅ Retrieved {len(bootcamp_recommendations)} bootcamp recommendations and {len(all_bootcamps)} total bootcamps")
-        except Exception as e:
+            except Exception as e:
                 print(f"❌ Neo4j bootcamp query failed: {e}")
                 print("💡 Continuing without bootcamp data - check Neo4j connection and credentials")
-            # Continue without bootcamp data
+                # Continue without bootcamp data
         else:
             print("⚠️ Neo4j driver not available - skipping bootcamp recommendations")
 
