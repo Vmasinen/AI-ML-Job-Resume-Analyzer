@@ -86,6 +86,46 @@ async def root():
 async def healthz():
     return {"status": "ok"}
 
+@app.get("/railway-health")
+async def railway_health():
+    """Railway-specific health check that forces vector database initialization."""
+    try:
+        # Force vector database initialization in Railway
+        if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID"):
+            print("🚂 Railway health check - forcing vector DB initialization...")
+            
+            # Ensure ML imports are available
+            if not _HAS_VECTOR_DB:
+                try:
+                    from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+                    from sentence_transformers import SentenceTransformer
+                    _HAS_VECTOR_DB = True
+                    print("✅ ML imports enabled for Railway health check")
+                except Exception as e:
+                    return {"status": "error", "message": f"ML imports failed: {e}"}
+            
+            # Initialize vector database
+            ensure_vector_db_initialized()
+            if milvus_collection:
+                return {
+                    "status": "healthy",
+                    "railway": True,
+                    "vector_database": "initialized",
+                    "milvus_collection": True
+                }
+            else:
+                return {
+                    "status": "warning",
+                    "railway": True,
+                    "vector_database": "failed_to_initialize",
+                    "milvus_collection": False
+                }
+        else:
+            return {"status": "ok", "railway": False}
+            
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
 @app.get("/api/status")
 async def status():
     """Check the status of all services."""
@@ -3201,6 +3241,31 @@ async def _startup():
         except Exception as e:
             print(f"⚠️ Failed to enable ML imports after startup: {e}")
             print("   Vector database will be initialized on first use")
+    
+    # Force vector database initialization in Railway regardless of DEFER_ML_IMPORTS
+    if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID"):
+        print("🚂 Railway environment detected - forcing vector database initialization...")
+        try:
+            # Ensure ML imports are available
+            if not _HAS_VECTOR_DB:
+                try:
+                    from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+                    from sentence_transformers import SentenceTransformer
+                    _HAS_VECTOR_DB = True
+                    print("✅ ML imports enabled for Railway")
+                except Exception as e:
+                    print(f"⚠️ Failed to enable ML imports: {e}")
+                    return
+            
+            # Initialize vector database
+            ensure_vector_db_initialized()
+            if milvus_collection:
+                print("✅ Vector database initialized successfully in Railway!")
+            else:
+                print("⚠️ Vector database initialization failed in Railway")
+        except Exception as e:
+            print(f"❌ Railway vector DB initialization failed: {e}")
+            print("   Will initialize on first use")
     
     print("✅ Application startup complete - ready to serve requests")
 
