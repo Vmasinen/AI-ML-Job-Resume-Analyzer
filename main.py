@@ -3328,11 +3328,21 @@ async def _startup():
             print(f"⚠️ Failed to enable ML imports after startup: {e}")
             print("   Vector database will be initialized on first use")
     
-    # Note: Vector database initialization is now handled in railway_start.py
-    # after ML dependencies are installed in the background
-    if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID") or os.getenv("FORCE_RAILWAY_INIT") == "1":
-        print("🚂 Railway environment detected!")
-        print("   Vector database will initialize automatically after ML dependencies are ready")
+    # Initialize vector database immediately in Railway
+    if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID"):
+        print("🚂 Railway environment detected - initializing vector database...")
+        try:
+            if _HAS_VECTOR_DB:
+                ensure_vector_db_initialized()
+                if milvus_collection:
+                    print("✅ Vector database initialized successfully in Railway!")
+                else:
+                    print("⚠️ Vector database initialization failed in Railway")
+            else:
+                print("⚠️ ML dependencies not available for vector database initialization")
+        except Exception as e:
+            print(f"❌ Railway vector DB initialization failed: {e}")
+            print("   Will initialize on first use")
     
     print("✅ Application startup complete - ready to serve requests")
 
