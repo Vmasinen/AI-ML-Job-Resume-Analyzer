@@ -175,9 +175,9 @@ async def force_vector_init():
                     ])
                     print("✅ Marshmallow updated")
                 
+                global _HAS_VECTOR_DB
                 from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
                 from sentence_transformers import SentenceTransformer
-                global _HAS_VECTOR_DB
                 _HAS_VECTOR_DB = True
                 print("✅ ML imports forced successfully")
             except Exception as e:
