@@ -104,7 +104,7 @@ async def railway_health():
             print("🚂 Railway environment detected - checking ML status...")
             
             # Return status based on current ML availability (don't block)
-            if _HAS_VECTOR_DB and milvus_collection:
+            if _HAS_VECTOR_DB and milvus_collection is not None:
                 return {
                     "status": "healthy",
                     "railway": True,
@@ -182,7 +182,7 @@ async def force_vector_init():
         ensure_vector_db_initialized()
         
         # Check result
-        if milvus_collection:
+        if milvus_collection is not None:
             print("✅ Vector database initialized successfully!")
             return {
                 "status": "success",
@@ -226,7 +226,7 @@ async def status():
     try:
         if _HAS_VECTOR_DB and MILVUS_URI and MILVUS_API_KEY:
             ensure_vector_db_initialized()
-            if milvus_collection:
+            if milvus_collection is not None:
                 milvus_status = "connected"
             else:
                 milvus_status = "failed"
@@ -3299,7 +3299,7 @@ async def _startup():
                 print("🚂 Railway detected - attempting immediate vector DB initialization...")
                 try:
                     ensure_vector_db_initialized()
-                    if milvus_collection:
+                    if milvus_collection is not None:
                         print("✅ Vector database initialized successfully in Railway")
                     else:
                         print("⚠️ Vector database initialization deferred in Railway")
@@ -3367,7 +3367,7 @@ async def graph_health():
         
         # Optional: Check vector database if available (but don't fail if not)
         try:
-            if _HAS_VECTOR_DB and milvus_collection:
+            if _HAS_VECTOR_DB and milvus_collection is not None:
                 health_status["vector_database"] = "available"
             elif _HAS_VECTOR_DB:
                 health_status["vector_database"] = "initializing"
@@ -3396,7 +3396,7 @@ async def graph_health():
 async def vector_status():
     """Get the status and statistics of the vector database."""
     try:
-        if not _HAS_VECTOR_DB or not milvus_collection:
+        if not _HAS_VECTOR_DB or milvus_collection is None:
             return {"status": "unavailable", "message": "Vector database not initialized"}
         
         # Get collection statistics using available methods
@@ -3627,7 +3627,7 @@ async def graph_rag_chat(request: ChatRequest):
         vector_results = []
         if _HAS_VECTOR_DB:
             # Try to initialize vector database if not already done
-            if ensure_vector_db_initialized() and milvus_collection:
+            if ensure_vector_db_initialized() and milvus_collection is not None:
                 print("🔍 Performing vector search...")
                 vector_results = vector_search(request.question, top_k=5)
                 print(f"📊 Vector results: {len(vector_results)} matches found")
@@ -3882,11 +3882,12 @@ async def analyze_job_vs_resume(
         job_id = upsert_job(drv, job_title, job_company, job_location, job_skills, job_url=job_link, job_text=job_text)
         resume_id = upsert_resume(drv, resume_text, resume_skills, filename=resume_file.filename or "")
 
-        # Store quality metrics in vector database if available
+        # Store quality metrics in vector database if available (optional)
+        vectorization_success = False
         if _HAS_VECTOR_DB:
-            # Ensure vector database is initialized before storing embeddings
-            if ensure_vector_db_initialized() and milvus_collection:
-                try:
+            try:
+                # Ensure vector database is initialized before storing embeddings
+                if ensure_vector_db_initialized() and milvus_collection is not None:
                     # Store job with quality metrics
                     job_content = f"Job: {job_title} at {job_company}. {job_text[:500]}..."  # Truncate for vectorization
                     if job_skills:
@@ -3924,9 +3925,14 @@ async def analyze_job_vs_resume(
                         }
                     )
                     print(f"✅ Resume vectorized with quality metrics")
-                    
-                except Exception as e:
-                    print(f"❌ Failed to vectorize data: {e}")
+                    vectorization_success = True
+                else:
+                    print(f"⚠️  Vector database not initialized - skipping vectorization")
+            except Exception as e:
+                print(f"❌ Failed to vectorize data: {e}")
+                print(f"   Continuing with analysis without vector storage")
+        else:
+            print(f"⚠️  Vector database not available - skipping vectorization")
 
         # Compute match and write relationship (only if Neo4j is available)
         match = compute_match(resume_skills, job_skills)
@@ -4023,6 +4029,7 @@ async def analyze_job_vs_resume(
             "all_bootcamps": all_bootcamps,
             "email": email,
             "email_sent": email_sent,
+            "vectorization_success": vectorization_success,
             "data_quality_summary": {
                 "job_text_quality": job_text_quality["score"],
                 "job_data_quality": job_quality["score"],
@@ -4034,7 +4041,10 @@ async def analyze_job_vs_resume(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"❌ Resume analysis failed: {e}")
+        print(f"   Current milvus_collection: {milvus_collection is not None}")
+        print(f"   Current _HAS_VECTOR_DB: {_HAS_VECTOR_DB}")
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
 
 # Add these functions after the existing imports and before the main functions
