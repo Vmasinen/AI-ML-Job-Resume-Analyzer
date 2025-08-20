@@ -54,15 +54,62 @@ def install_ml_dependencies_and_init_vector_db():
             # Now initialize vector database immediately after ML dependencies
             print("🔄 Initializing vector database after ML dependencies...")
             try:
-                # Import the main app module to access vector DB functions
-                import main
+                # Import ML dependencies directly here instead of importing main.py
+                from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+                from sentence_transformers import SentenceTransformer
                 
-                # Call the vector database initialization function
-                if hasattr(main, 'ensure_vector_db_initialized'):
-                    main.ensure_vector_db_initialized()
-                    print("✅ Vector database initialized successfully!")
+                # Get environment variables
+                milvus_uri = os.getenv('MILVUS_URI')
+                milvus_api_key = os.getenv('MILVUS_API_KEY')
+                collection_name = os.getenv('MILVUS_COLLECTION_NAME', 'job_market_embeddings')
+                
+                if not milvus_uri or not milvus_api_key:
+                    print("⚠️ Milvus credentials not configured")
+                    return
+                
+                # Initialize embedding model
+                print("🔄 Loading sentence transformer model...")
+                embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
+                print("✅ Embedding model loaded successfully")
+                
+                # Connect to Milvus Cloud
+                print("🔄 Connecting to Milvus Cloud...")
+                connections.connect(
+                    alias="default",
+                    uri=milvus_uri,
+                    token=milvus_api_key
+                )
+                print("✅ Connected to Milvus Cloud successfully")
+                
+                # Create or load collection
+                if not utility.has_collection(collection_name):
+                    print("🔄 Creating Milvus Cloud collection...")
+                    fields = [
+                        FieldSchema(name="id", dtype=DataType.INT64, is_primary=True, auto_id=True),
+                        FieldSchema(name="text_id", dtype=DataType.VARCHAR, max_length=200),
+                        FieldSchema(name="text_type", dtype=DataType.VARCHAR, max_length=50),
+                        FieldSchema(name="text_content", dtype=DataType.VARCHAR, max_length=65535),
+                        FieldSchema(name="embedding", dtype=DataType.FLOAT_VECTOR, dim=384),
+                        FieldSchema(name="metadata", dtype=DataType.VARCHAR, max_length=1000)
+                    ]
+                    schema = CollectionSchema(fields=fields, description="Job market embeddings")
+                    collection = Collection(name=collection_name, schema=schema)
+                    
+                    # Create index for vector search
+                    index_params = {
+                        "metric_type": "COSINE",
+                        "index_type": "IVF_FLAT",
+                        "params": {"nlist": 128}
+                    }
+                    collection.create_index(field_name="embedding", index_params=index_params)
+                    print("✅ Milvus Cloud collection and index created successfully")
                 else:
-                    print("⚠️ Vector database initialization function not found")
+                    print("🔄 Loading existing Milvus Cloud collection...")
+                    collection = Collection(collection_name)
+                    collection.load()
+                    print("✅ Milvus Cloud collection loaded successfully")
+                
+                print("✅ Vector database initialized successfully!")
                     
             except Exception as e:
                 print(f"❌ Vector database initialization failed: {e}")
@@ -80,7 +127,14 @@ def main():
     print("🚀 Starting Graph RAG API...")
     
     # Start ML dependency installation and vector DB initialization in background (non-blocking)
-    install_ml_dependencies_and_init_vector_db()
+    # Add a small delay to ensure the app starts first
+    def delayed_start():
+        time.sleep(5)  # Wait 5 seconds for app to start
+        install_ml_dependencies_and_init_vector_db()
+    
+    # Start the delayed background process
+    thread = threading.Thread(target=delayed_start, daemon=True)
+    thread.start()
     
     # Detect Railway environment
     is_railway = (
