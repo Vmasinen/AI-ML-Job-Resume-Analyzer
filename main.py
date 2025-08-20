@@ -226,6 +226,16 @@ def init_vector_database() -> None:
         return
     
     try:
+        # Ensure ML dependencies are imported (in case they were deferred)
+        if os.getenv("DEFER_ML_IMPORTS") == "1":
+            try:
+                from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+                from sentence_transformers import SentenceTransformer
+                print("✅ ML dependencies imported for vector DB initialization")
+            except Exception as e:
+                print(f"⚠️  Failed to import ML dependencies: {e}")
+                return
+        
         # Initialize embedding model
         print("🔄 Loading sentence transformer model...")
         embedding_model = SentenceTransformer('all-MiniLM-L6-v2')  # Using smaller model for deployment
@@ -3159,6 +3169,28 @@ async def _startup():
     print("⏳ Services will be initialized on first use to prevent deployment timeouts")
     print("   - Neo4j: Will connect when first needed")
     print("   - Vector Database: Will initialize when first needed")
+    
+    # After startup, enable ML imports if they were deferred
+    if os.getenv("DEFER_ML_IMPORTS") == "1":
+        print("🔧 Startup complete - now enabling ML imports...")
+        try:
+            global _HAS_VECTOR_DB, embedding_model, milvus_collection
+            
+            # Import ML dependencies
+            from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+            from sentence_transformers import SentenceTransformer
+            
+            _HAS_VECTOR_DB = True
+            print("✅ ML imports enabled after startup")
+            
+            # Initialize vector database - but don't call ensure_vector_db_initialized here
+            # Let it be initialized on first use to avoid import scope issues
+            print("✅ ML imports ready - vector database will initialize on first use")
+            
+        except Exception as e:
+            print(f"⚠️ Failed to enable ML imports after startup: {e}")
+            print("   Vector database will be initialized on first use")
+    
     print("✅ Application startup complete - ready to serve requests")
 
 
@@ -3205,8 +3237,12 @@ async def graph_health():
         
         # Optional: Check vector database if available (but don't fail if not)
         try:
-            if _HAS_VECTOR_DB and milvus_collection:
-                health_status["vector_database"] = "available"
+            if _HAS_VECTOR_DB:
+                # Try to initialize if not already done
+                if ensure_vector_db_initialized() and milvus_collection:
+                    health_status["vector_database"] = "available"
+                else:
+                    health_status["vector_database"] = "initializing"
             else:
                 health_status["vector_database"] = "unavailable"
         except Exception:
@@ -3461,10 +3497,14 @@ async def graph_rag_chat(request: ChatRequest):
         
         # Perform vector search for semantic similarity
         vector_results = []
-        if _HAS_VECTOR_DB and milvus_collection:
-            print("🔍 Performing vector search...")
-            vector_results = vector_search(request.question, top_k=5)
-            print(f"📊 Vector results: {len(vector_results)} matches found")
+        if _HAS_VECTOR_DB:
+            # Try to initialize vector database if not already done
+            if ensure_vector_db_initialized() and milvus_collection:
+                print("🔍 Performing vector search...")
+                vector_results = vector_search(request.question, top_k=5)
+                print(f"📊 Vector results: {len(vector_results)} matches found")
+            else:
+                print("⚠️  Vector database not available for search")
         else:
             print("⚠️  Vector database not available for search")
         
@@ -3715,48 +3755,50 @@ async def analyze_job_vs_resume(
         resume_id = upsert_resume(drv, resume_text, resume_skills, filename=resume_file.filename or "")
 
         # Store quality metrics in vector database if available
-        if _HAS_VECTOR_DB and milvus_collection:
-            try:
-                # Store job with quality metrics
-                job_content = f"Job: {job_title} at {job_company}. {job_text[:500]}..."  # Truncate for vectorization
-                if job_skills:
-                    job_content += f" Skills: {', '.join(job_skills[:10])}"  # Limit skills for vectorization
-                
-                store_embedding(
-                    text_id=f"job_{job_id}",
-                    text_type="job_posting",
-                    text_content=job_content,
-                    metadata={
-                        "job_title": job_title,
-                        "company": job_company,
-                        "location": job_location,
-                        "text_quality_score": job_text_quality["score"],
-                        "data_quality_score": job_quality["score"],
-                        "validation_timestamp": job_quality["validation_timestamp"]
-                    }
-                )
-                print(f"✅ Job vectorized with quality metrics")
-                
-                # Store resume with quality metrics
-                resume_content = f"Resume: {resume_file.filename}. {resume_text[:500]}..."  # Truncate for vectorization
-                if resume_skills:
-                    resume_content += f" Skills: {', '.join(resume_skills[:10])}"  # Limit skills for vectorization
-                
-                store_embedding(
-                    text_id=f"resume_{resume_id}",
-                    text_type="resume",
-                    text_content=resume_content,
-                    metadata={
-                        "filename": resume_file.filename or "",
-                        "text_quality_score": resume_text_quality["score"],
-                        "data_quality_score": resume_quality["score"],
-                        "validation_timestamp": resume_quality["validation_timestamp"]
-                    }
-                )
-                print(f"✅ Resume vectorized with quality metrics")
-                
-            except Exception as e:
-                print(f"❌ Failed to vectorize data: {e}")
+        if _HAS_VECTOR_DB:
+            # Ensure vector database is initialized before storing embeddings
+            if ensure_vector_db_initialized() and milvus_collection:
+                try:
+                    # Store job with quality metrics
+                    job_content = f"Job: {job_title} at {job_company}. {job_text[:500]}..."  # Truncate for vectorization
+                    if job_skills:
+                        job_content += f" Skills: {', '.join(job_skills[:10])}"  # Limit skills for vectorization
+                    
+                    store_embedding(
+                        text_id=f"job_{job_id}",
+                        text_type="job_posting",
+                        text_content=job_content,
+                        metadata={
+                            "job_title": job_title,
+                            "company": job_company,
+                            "location": job_location,
+                            "text_quality_score": job_text_quality["score"],
+                            "data_quality_score": job_quality["score"],
+                            "validation_timestamp": job_quality["validation_timestamp"]
+                        }
+                    )
+                    print(f"✅ Job vectorized with quality metrics")
+                    
+                    # Store resume with quality metrics
+                    resume_content = f"Resume: {resume_file.filename}. {resume_text[:500]}..."  # Truncate for vectorization
+                    if resume_skills:
+                        resume_content += f" Skills: {', '.join(resume_skills[:10])}"  # Limit skills for vectorization
+                    
+                    store_embedding(
+                        text_id=f"resume_{resume_id}",
+                        text_type="resume",
+                        text_content=resume_content,
+                        metadata={
+                            "filename": resume_file.filename or "",
+                            "text_quality_score": resume_text_quality["score"],
+                            "data_quality_score": resume_quality["score"],
+                            "validation_timestamp": resume_quality["validation_timestamp"]
+                        }
+                    )
+                    print(f"✅ Resume vectorized with quality metrics")
+                    
+                except Exception as e:
+                    print(f"❌ Failed to vectorize data: {e}")
 
         # Compute match and write relationship (only if Neo4j is available)
         match = compute_match(resume_skills, job_skills)
