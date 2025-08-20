@@ -52,13 +52,27 @@ def main():
     # Start ML dependency installation in background (non-blocking)
     install_ml_dependencies_background()
     
-    # Set environment variable to defer heavy imports
-    os.environ["DEFER_ML_IMPORTS"] = "1"
+    # Detect Railway environment
+    is_railway = (
+        os.getenv("RAILWAY_ENVIRONMENT") == "production" or
+        os.getenv("RAILWAY_PROJECT_ID") or
+        os.getenv("RAILWAY_SERVICE_ID") or
+        "railway" in os.getenv("HOSTNAME", "").lower()
+    )
+    
+    if is_railway:
+        print("🚂 Railway environment detected!")
+        # In Railway, force ML imports to be available immediately
+        os.environ["DEFER_ML_IMPORTS"] = "0"
+        print("🔧 Forcing ML imports in Railway - vector database will initialize immediately")
+    else:
+        # Set environment variable to defer heavy imports for local development
+        os.environ["DEFER_ML_IMPORTS"] = "1"
+        print("🔧 ML imports deferred for local development")
     
     # Start the server immediately
     port = int(os.getenv("PORT", "8003"))
     print(f"🌐 Starting server on port {port}")
-    print(f"🔧 ML imports deferred - features will be available once dependencies are installed")
     
     uvicorn.run(
         "main:app",
