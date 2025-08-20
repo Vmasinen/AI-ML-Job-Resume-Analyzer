@@ -23,7 +23,7 @@ grpcio-tools==1.59.3
 beautifulsoup4==4.12.3
 pypdf==5.1.0
 
-# ML dependencies (included in build for Railway)
-sentence-transformers==2.5.1
-huggingface_hub==0.21.4
-marshmallow==3.20.1
+# ML dependencies (will be installed on-demand after deployment)
+# sentence-transformers==2.5.1
+# huggingface_hub==0.21.4
+# marshmallow==3.20.1

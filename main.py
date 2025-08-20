@@ -3328,21 +3328,10 @@ async def _startup():
             print(f"⚠️ Failed to enable ML imports after startup: {e}")
             print("   Vector database will be initialized on first use")
     
-    # Initialize vector database immediately in Railway
+    # Note: Vector database is initialized in background after ML dependencies are installed
     if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID"):
-        print("🚂 Railway environment detected - initializing vector database...")
-        try:
-            if _HAS_VECTOR_DB:
-                ensure_vector_db_initialized()
-                if milvus_collection:
-                    print("✅ Vector database initialized successfully in Railway!")
-                else:
-                    print("⚠️ Vector database initialization failed in Railway")
-            else:
-                print("⚠️ ML dependencies not available for vector database initialization")
-        except Exception as e:
-            print(f"❌ Railway vector DB initialization failed: {e}")
-            print("   Will initialize on first use")
+        print("🚂 Railway environment detected!")
+        print("   ML dependencies and vector database initializing in background...")
     
     print("✅ Application startup complete - ready to serve requests")
 
@@ -3390,12 +3379,10 @@ async def graph_health():
         
         # Optional: Check vector database if available (but don't fail if not)
         try:
-            if _HAS_VECTOR_DB:
-                # Try to initialize if not already done
-                if ensure_vector_db_initialized() and milvus_collection:
-                    health_status["vector_database"] = "available"
-                else:
-                    health_status["vector_database"] = "initializing"
+            if _HAS_VECTOR_DB and milvus_collection:
+                health_status["vector_database"] = "available"
+            elif _HAS_VECTOR_DB:
+                health_status["vector_database"] = "initializing"
             else:
                 health_status["vector_database"] = "unavailable"
         except Exception:
