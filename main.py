@@ -726,7 +726,7 @@ def send_analysis_email(
                 </div>
         """
         
-        # Add bootcamp recommendations if available
+        # Add bootcamp recommendations only if they match missing skills
         if bootcamp_recommendations:
             html_content += f"""
                 <div class="section">
@@ -767,27 +767,8 @@ def send_analysis_email(
                 </div>
             """
         
-        # Add all available bootcamps
-        if all_bootcamps:
-            html_content += f"""
-                <div class="section">
-                    <h2>📚 All Available DataExpert.io Bootcamps</h2>
-                    <p>Explore all our bootcamps to find the perfect fit for your career goals:</p>
-                    {''.join([f'''
-                        <div class="bootcamp-card">
-                            <h3>{bootcamp.get('bootcamp_name', 'Unknown')}</h3>
-                            <p><strong>Type:</strong> {bootcamp.get('bootcamp_type', 'Unknown')}</p>
-                            <p><strong>Description:</strong> {bootcamp.get('description', 'No description available')}</p>
-                            <p><strong>Content Hours:</strong> {bootcamp.get('content_hours', 'Not specified')}</p>
-                            <p><strong>Technologies:</strong></p>
-                            <div class="skill-list">
-                                {''.join([f'<span class="skill">{tech}</span>' for tech in bootcamp.get('technologies', [])])}
-                            </div>
-                            <p><a href="{bootcamp.get('url', '#')}" style="background: #667eea; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Learn More</a></p>
-                        </div>
-                    ''' for bootcamp in all_bootcamps])}
-                </div>
-            """
+        # Note: We intentionally do NOT include a section listing all bootcamps.
+        # Only personalized recommendations based on missing skills are sent.
         
         # Add smart recommendations section
         html_content += f"""
