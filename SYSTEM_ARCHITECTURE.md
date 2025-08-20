@@ -146,6 +146,89 @@ sequenceDiagram
     UI-->>U: Display Results & Insights
 ```
 
+## High-Level Chat Interface Flow
+
+```mermaid
+graph TB
+    A[User Types Question] --> B[Frontend Form Submit]
+    B --> C[UI Updates: Disable Button, Show Thinking]
+    C --> D[POST /api/graph/chat]
+    
+    D --> E[Backend: Create Neo4j Driver]
+    E --> F[Graph Search: Query Classification]
+    F --> G[Neo4j Cypher Queries]
+    
+    D --> H[Vector Search: Milvus]
+    H --> I[Generate Embeddings]
+    I --> J[Semantic Search]
+    
+    G --> K[Result Combination]
+    J --> K
+    K --> L[Re-ranking Algorithm]
+    
+    L --> M{OpenAI Available?}
+    M -->|Yes| N[LLM Enhancement]
+    M -->|No| O[Formatted Response]
+    N --> P[Enhanced Response]
+    O --> P
+    
+    P --> Q[API Response]
+    Q --> R[Frontend: Remove Thinking]
+    R --> S[Display AI Response]
+    S --> T[Clear Input, Scroll]
+    
+    style A fill:#e1f5fe
+    style T fill:#e8f5e8
+    style P fill:#fff3e0
+    style K fill:#f3e5f5
+```
+
+## Chat Interface Steps
+
+### 1. **User Input Phase**
+- User types question in chat interface
+- Frontend validates input (non-empty)
+- Form submission triggers JavaScript handler
+
+### 2. **UI Feedback Phase**
+- Disable submit button, show "⏳ Thinking..."
+- Add user message to chat display
+- Show AI thinking indicator with progress steps:
+  - 📊 Graph: Querying Neo4j knowledge base
+  - 🔍 Vector: Searching semantic similarities  
+  - 🔄 Combining and re-ranking results
+
+### 3. **Backend Processing Phase**
+- **Graph Search**: Pattern matching → Query classification → Neo4j Cypher queries
+- **Vector Search**: Question embedding → Milvus semantic search
+- **Result Combination**: Merge graph + vector results with re-ranking
+- **Response Enhancement**: Optional OpenAI LLM enhancement
+
+### 4. **Response Generation Phase**
+- **Resume Redirect**: Guide to resume analyzer
+- **Company Queries**: Enhanced with OpenAI context
+- **Bootcamp Queries**: Direct formatting
+- **General Queries**: OpenAI enhancement if available
+
+### 5. **Frontend Display Phase**
+- Remove thinking indicator
+- Add AI response to chat
+- Special formatting for resume redirects
+- Clear input field, scroll to bottom
+
+### 6. **Error Handling**
+- Network errors → User-friendly messages
+- API errors → Graceful fallbacks
+- Database errors → Service unavailable messages
+
+## Key Characteristics
+
+- **Hybrid Search**: Structured (Graph) + Semantic (Vector)
+- **Real-time**: No caching, fresh results each query
+- **Progressive Enhancement**: Works without OpenAI, enhanced with it
+- **User Experience**: Visual feedback throughout process
+- **Error Resilience**: Multiple fallback mechanisms
+
 ## 3. Component Details
 
 ### 3.1 Frontend Components

@@ -23,6 +23,7 @@ def install_ml_dependencies_and_init_vector_db():
             
             # Install all packages in one command for speed
             ml_packages = [
+                "tokenizers>=0.21,<0.22",
                 "sentence-transformers==2.5.1",
                 "huggingface_hub==0.21.4", 
                 "marshmallow==3.20.1"
@@ -39,7 +40,21 @@ def install_ml_dependencies_and_init_vector_db():
                 print("   Will retry individual packages...")
                 
                 # Fallback to individual installation
-                for package in ml_packages:
+                # Install tokenizers first to avoid version conflicts
+                tokenizers_package = "tokenizers>=0.21,<0.22"
+                try:
+                    print(f"📦 Installing {tokenizers_package} first...")
+                    subprocess.check_call([
+                        sys.executable, "-m", "pip", "install", "--no-cache-dir", tokenizers_package
+                    ])
+                    print(f"✅ Successfully installed {tokenizers_package}")
+                except Exception as e2:
+                    print(f"❌ Failed to install {tokenizers_package}: {e2}")
+                    return False
+                
+                # Then install other packages
+                other_packages = [pkg for pkg in ml_packages if not pkg.startswith("tokenizers")]
+                for package in other_packages:
                     try:
                         print(f"📦 Installing {package}...")
                         subprocess.check_call([
