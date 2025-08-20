@@ -24,46 +24,50 @@ def install_ml_dependencies_and_init_vector_db():
             # Install all packages in one command for speed
             ml_packages = [
                 "tokenizers>=0.21,<0.22",
+                "huggingface_hub>=0.34.0,<1.0",
                 "sentence-transformers==2.5.1",
-                "huggingface_hub==0.21.4", 
                 "marshmallow==3.20.1"
             ]
             
+            # Install packages individually with force reinstall to handle conflicts
+            print("📦 Installing ML packages individually (this may take a few minutes)...")
+            
+            # Install tokenizers first to avoid version conflicts
+            tokenizers_package = "tokenizers>=0.21,<0.22"
             try:
-                print("📦 Installing ML packages (this may take a few minutes)...")
+                print(f"📦 Installing {tokenizers_package} first...")
                 subprocess.check_call([
-                    sys.executable, "-m", "pip", "install", "--no-cache-dir", "--prefer-binary"
-                ] + ml_packages)
-                print("✅ All ML dependencies installed successfully!")
-            except subprocess.CalledProcessError as e:
-                print(f"❌ Failed to install ML packages: {e}")
-                print("   Will retry individual packages...")
-                
-                # Fallback to individual installation
-                # Install tokenizers first to avoid version conflicts
-                tokenizers_package = "tokenizers>=0.21,<0.22"
+                    sys.executable, "-m", "pip", "install", "--no-cache-dir", "--force-reinstall", tokenizers_package
+                ])
+                print(f"✅ Successfully installed {tokenizers_package}")
+            except Exception as e:
+                print(f"❌ Failed to install {tokenizers_package}: {e}")
+                return False
+            
+            # Install huggingface_hub before sentence-transformers
+            huggingface_package = "huggingface_hub>=0.34.0,<1.0"
+            try:
+                print(f"📦 Installing {huggingface_package}...")
+                subprocess.check_call([
+                    sys.executable, "-m", "pip", "install", "--no-cache-dir", "--force-reinstall", huggingface_package
+                ])
+                print(f"✅ Successfully installed {huggingface_package}")
+            except Exception as e:
+                print(f"❌ Failed to install {huggingface_package}: {e}")
+                return False
+            
+            # Then install remaining packages
+            other_packages = [pkg for pkg in ml_packages if not pkg.startswith("tokenizers") and not pkg.startswith("huggingface_hub")]
+            for package in other_packages:
                 try:
-                    print(f"📦 Installing {tokenizers_package} first...")
+                    print(f"📦 Installing {package}...")
                     subprocess.check_call([
-                        sys.executable, "-m", "pip", "install", "--no-cache-dir", tokenizers_package
+                        sys.executable, "-m", "pip", "install", "--no-cache-dir", "--force-reinstall", package
                     ])
-                    print(f"✅ Successfully installed {tokenizers_package}")
-                except Exception as e2:
-                    print(f"❌ Failed to install {tokenizers_package}: {e2}")
+                    print(f"✅ Successfully installed {package}")
+                except Exception as e:
+                    print(f"❌ Failed to install {package}: {e}")
                     return False
-                
-                # Then install other packages
-                other_packages = [pkg for pkg in ml_packages if not pkg.startswith("tokenizers")]
-                for package in other_packages:
-                    try:
-                        print(f"📦 Installing {package}...")
-                        subprocess.check_call([
-                            sys.executable, "-m", "pip", "install", "--no-cache-dir", package
-                        ])
-                        print(f"✅ Successfully installed {package}")
-                    except Exception as e2:
-                        print(f"❌ Failed to install {package}: {e2}")
-                        return False
         
         # Now initialize vector database after ML dependencies
         print("🔄 Initializing vector database after ML dependencies...")
