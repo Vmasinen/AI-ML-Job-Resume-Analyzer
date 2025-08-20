@@ -1197,6 +1197,65 @@ def extract_job_location_from_html(html: str) -> str:
         meta_location = soup.find("meta", {"name": "location"})
         if meta_location and meta_location.get("content"):
             return meta_location.get("content").strip()
+
+        # Method 6: Attribute-based scan for elements with 'location' hints
+        try:
+            ui_noise_tokens = {"core", "apply", "submit", "button", "menu", "navigation", "filter", "sort"}
+            attr_candidates = []
+            for el in soup.find_all(True):
+                # Join attribute values for a simple substring search
+                attr_values = []
+                for v in el.attrs.values():
+                    if isinstance(v, list):
+                        attr_values.extend([str(x) for x in v])
+                    else:
+                        attr_values.append(str(v))
+                attr_blob = " ".join(attr_values).lower()
+                if any(key in attr_blob for key in ["location", "job-location", "job_location", "loc"]):
+                    txt = el.get_text(" ", strip=True)
+                    if not txt:
+                        continue
+                    # Remove label prefixes like 'Location:'
+                    cleaned = re.sub(r'(?i)^\s*location\s*[:\-]\s*', '', txt).strip()
+                    # Take the right side if common delimiters present
+                    for delim in ["|", "·", "-", ":"]:
+                        if delim in cleaned and len(cleaned.split(delim)[-1].strip()) >= 2:
+                            candidate = cleaned.split(delim)[-1].strip()
+                            break
+                    else:
+                        candidate = cleaned
+                    lc = candidate.lower()
+                    if lc in ui_noise_tokens or lc.strip('.') in ui_noise_tokens:
+                        continue
+                    if 2 <= len(candidate) <= 80:
+                        attr_candidates.append(candidate)
+            # Prefer city, state-like candidates
+            for cand in attr_candidates:
+                if re.search(r"[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*,\s*(?:AL|AK|AZ|AR|CA|CO|CT|DC|DE|FL|GA|HI|IA|ID|IL|IN|KS|KY|LA|MA|MD|ME|MI|MN|MO|MS|MT|NC|ND|NE|NH|NJ|NM|NV|NY|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VA|VT|WA|WI|WV)\b", cand):
+                    return cand
+            # Otherwise first reasonable candidate
+            if attr_candidates:
+                return attr_candidates[0]
+        except Exception:
+            # Best-effort; ignore failures in this heuristic
+            pass
+
+        # Method 7: Broad text scan for common location patterns across full page
+        full_text = soup.get_text("\n")[:40000]
+        # City, State
+        m_cs = re.search(r"\b([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*,\s*(?:AL|AK|AZ|AR|CA|CO|CT|DC|DE|FL|GA|HI|IA|ID|IL|IN|KS|KY|LA|MA|MD|ME|MI|MN|MO|MS|MT|NC|ND|NE|NH|NJ|NM|NV|NY|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VA|VT|WA|WI|WV))\b", full_text)
+        if m_cs:
+            return m_cs.group(1)
+        # Country tokens
+        m_country = re.search(r"\b(United States|USA|US|Canada|United Kingdom|UK|Germany|France|India|Australia)\b", full_text)
+        if m_country:
+            token = m_country.group(1)
+            if token.lower() in {"us", "usa", "united states"}:
+                return "United States"
+            return token
+        
+        # Fallback: nothing matched
+        return ""
             
     except ImportError as e:
         print(f"⚠️  BeautifulSoup import error in location extraction: {e}")
