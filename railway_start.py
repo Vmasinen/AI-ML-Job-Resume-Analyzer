@@ -10,48 +10,77 @@ import threading
 import time
 import uvicorn
 
-def install_ml_dependencies_background():
-    """Install ML dependencies in background thread."""
-    def install():
+def install_ml_dependencies_and_init_vector_db():
+    """Install ML dependencies and initialize vector database in background thread."""
+    def install_and_init():
         try:
             # Check if ML dependencies are already available
-            import sentence_transformers
-            import huggingface_hub
-            print("✅ ML dependencies already installed")
-            return
-        except ImportError:
-            print("🔧 Installing ML dependencies in background...")
-            
-            ml_packages = [
-                "sentence-transformers==2.5.1",
-                "huggingface_hub==0.21.4",
-                "marshmallow==3.20.1",
-                "beautifulsoup4==4.12.3"
-            ]
-            
-            for package in ml_packages:
-                print(f"📦 Installing {package}...")
+            try:
+                import sentence_transformers
+                import huggingface_hub
+                print("✅ ML dependencies already installed")
+            except ImportError:
+                print("🔧 Installing ML dependencies in background...")
+                
+                # Install all packages in one command for speed
+                ml_packages = [
+                    "sentence-transformers==2.5.1",
+                    "huggingface_hub==0.21.4", 
+                    "marshmallow==3.20.1"
+                ]
+                
                 try:
+                    print("📦 Installing ML packages (this may take a few minutes)...")
                     subprocess.check_call([
-                        sys.executable, "-m", "pip", "install", package
-                    ])
-                    print(f"✅ Successfully installed {package}")
+                        sys.executable, "-m", "pip", "install", "--no-cache-dir", "--prefer-binary"
+                    ] + ml_packages)
+                    print("✅ All ML dependencies installed successfully!")
                 except subprocess.CalledProcessError as e:
-                    print(f"❌ Failed to install {package}: {e}")
-                    return
+                    print(f"❌ Failed to install ML packages: {e}")
+                    print("   Will retry individual packages...")
+                    
+                    # Fallback to individual installation
+                    for package in ml_packages:
+                        try:
+                            print(f"📦 Installing {package}...")
+                            subprocess.check_call([
+                                sys.executable, "-m", "pip", "install", "--no-cache-dir", package
+                            ])
+                            print(f"✅ Successfully installed {package}")
+                        except Exception as e2:
+                            print(f"❌ Failed to install {package}: {e2}")
+                            return
             
-            print("✅ All ML dependencies installed successfully!")
+            # Now initialize vector database immediately after ML dependencies
+            print("🔄 Initializing vector database after ML dependencies...")
+            try:
+                # Import the main app module to access vector DB functions
+                import main
+                
+                # Call the vector database initialization function
+                if hasattr(main, 'ensure_vector_db_initialized'):
+                    main.ensure_vector_db_initialized()
+                    print("✅ Vector database initialized successfully!")
+                else:
+                    print("⚠️ Vector database initialization function not found")
+                    
+            except Exception as e:
+                print(f"❌ Vector database initialization failed: {e}")
+                print("   Will be available on first use")
+            
+        except Exception as e:
+            print(f"❌ Background process failed: {e}")
     
-    # Start installation in background thread
-    thread = threading.Thread(target=install, daemon=True)
+    # Start installation and initialization in background thread
+    thread = threading.Thread(target=install_and_init, daemon=True)
     thread.start()
 
 def main():
     """Start the application immediately."""
     print("🚀 Starting Graph RAG API...")
     
-    # Start ML dependency installation in background (non-blocking)
-    install_ml_dependencies_background()
+    # Start ML dependency installation and vector DB initialization in background (non-blocking)
+    install_ml_dependencies_and_init_vector_db()
     
     # Detect Railway environment
     is_railway = (

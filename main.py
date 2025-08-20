@@ -3328,44 +3328,11 @@ async def _startup():
             print(f"⚠️ Failed to enable ML imports after startup: {e}")
             print("   Vector database will be initialized on first use")
     
-    # Force vector database initialization in Railway regardless of DEFER_ML_IMPORTS
+    # Note: Vector database initialization is now handled in railway_start.py
+    # after ML dependencies are installed in the background
     if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID") or os.getenv("FORCE_RAILWAY_INIT") == "1":
-        print("🚂 Railway environment detected - forcing vector database initialization...")
-        try:
-            # Ensure ML imports are available
-            if not _HAS_VECTOR_DB:
-                try:
-                    # Check for marshmallow version compatibility first
-                    import marshmallow
-                    if not hasattr(marshmallow, '__version_info__'):
-                        print("⚠️ Marshmallow version incompatibility detected")
-                        print("   Installing compatible version...")
-                        import subprocess
-                        import sys
-                        subprocess.check_call([
-                            sys.executable, "-m", "pip", "install", "marshmallow==3.20.1", "--force-reinstall"
-                        ])
-                        print("✅ Marshmallow updated")
-                    
-                    from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
-                    from sentence_transformers import SentenceTransformer
-                    _HAS_VECTOR_DB = True
-                    print("✅ ML imports enabled for Railway")
-                except Exception as e:
-                    print(f"⚠️ Failed to enable ML imports: {e}")
-                    print(f"   Error type: {type(e).__name__}")
-                    return
-            
-            # Initialize vector database
-            print("🔄 Forcing vector database initialization in Railway...")
-            ensure_vector_db_initialized()
-            if milvus_collection:
-                print("✅ Vector database initialized successfully in Railway!")
-            else:
-                print("⚠️ Vector database initialization failed in Railway")
-        except Exception as e:
-            print(f"❌ Railway vector DB initialization failed: {e}")
-            print("   Will initialize on first use")
+        print("🚂 Railway environment detected!")
+        print("   Vector database will initialize automatically after ML dependencies are ready")
     
     print("✅ Application startup complete - ready to serve requests")
 

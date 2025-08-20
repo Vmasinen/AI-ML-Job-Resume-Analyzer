@@ -1,0 +1,27 @@
+# Minimal requirements for Railway build - excludes heavy ML dependencies
+# These will be installed on-demand after deployment
+
+# Core FastAPI (minimal)
+fastapi==0.109.2
+uvicorn[standard]==0.27.1
+anyio==4.5.0
+
+# Essential utilities (minimal)
+python-multipart==0.0.9
+jinja2==3.1.3
+requests==2.31.0
+
+# Database connections (essential)
+neo4j==5.25.0
+pymilvus==2.3.6
+
+# gRPC for Milvus (essential)
+grpcio==1.59.3
+grpcio-tools==1.59.3
+
+# Web scraping and PDF parsing
+beautifulsoup4==4.12.3
+pypdf==5.1.0
+
+# Note: ML dependencies (sentence-transformers, huggingface_hub, marshmallow)
+# will be installed on-demand after deployment to prevent build timeouts
