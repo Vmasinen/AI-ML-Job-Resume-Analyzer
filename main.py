@@ -3183,9 +3183,20 @@ async def _startup():
             _HAS_VECTOR_DB = True
             print("✅ ML imports enabled after startup")
             
-            # Initialize vector database - but don't call ensure_vector_db_initialized here
-            # Let it be initialized on first use to avoid import scope issues
-            print("✅ ML imports ready - vector database will initialize on first use")
+            # In Railway, try to initialize vector database immediately
+            if os.getenv("RAILWAY_ENVIRONMENT") == "production":
+                print("🚂 Railway detected - attempting immediate vector DB initialization...")
+                try:
+                    ensure_vector_db_initialized()
+                    if milvus_collection:
+                        print("✅ Vector database initialized successfully in Railway")
+                    else:
+                        print("⚠️ Vector database initialization deferred in Railway")
+                except Exception as e:
+                    print(f"⚠️ Railway vector DB init failed: {e}")
+                    print("   Will initialize on first use")
+            else:
+                print("✅ ML imports ready - vector database will initialize on first use")
             
         except Exception as e:
             print(f"⚠️ Failed to enable ML imports after startup: {e}")
