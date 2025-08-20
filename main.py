@@ -1489,16 +1489,31 @@ def llm_extract_entities(text: str) -> Dict[str, List[str] | str]:
         if not location_match:
             # Look for state abbreviations or common location patterns
             location_match = re.search(r'([A-Z]{2}|[A-Za-z\s,]{2,30})\s*(?:remote|hybrid|onsite)', text, re.IGNORECASE)
+        if not location_match:
+            # Look for city, state patterns like "San Francisco, CA"
+            location_match = re.search(r'([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*,\s*[A-Z]{2})', text)
+        if not location_match:
+            # Look for country names
+            location_match = re.search(r'\b(United States|USA|Canada|UK|Germany|France|India|Australia)\b', text, re.IGNORECASE)
         
         extracted_title = (title_match.group(1) if title_match else "").strip()
         extracted_company = canonicalize_company((company_match.group(1) if company_match else "").strip())
-        extracted_location = canonicalize_location((location_match.group(1) if location_match else "").strip())
+        raw_location = (location_match.group(1) if location_match else "").strip()
+        
+        # Filter out common UI elements that might be mistaken for locations
+        if raw_location and raw_location.upper() in ["CORE", "CORE:", "CORE.", "APPLY", "SUBMIT", "BUTTON", "CLICK", "MENU", "NAVIGATION"]:
+            print(f"⚠️  Filtered out UI element as location: '{raw_location}'")
+            raw_location = ""
+        
+        extracted_location = canonicalize_location(raw_location)
         
         # Debug: Print what was extracted
         print(f"🔍 Regex extraction results (fallback):")
         print(f"   Title match: {title_match.group(1) if title_match else 'None'}")
         print(f"   Company match: {company_match.group(1) if company_match else 'None'}")
         print(f"   Location match: {location_match.group(1) if location_match else 'None'}")
+        print(f"   Raw location: '{raw_location}'")
+        print(f"   Extracted location: '{extracted_location}'")
         
         # If company is still empty, try HTML-based extraction
         if not extracted_company:
