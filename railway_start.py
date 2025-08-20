@@ -24,7 +24,8 @@ def install_ml_dependencies_background():
             
             ml_packages = [
                 "sentence-transformers==2.5.1",
-                "huggingface_hub>=0.34.0",
+                "huggingface_hub==0.21.4",
+                "marshmallow==3.20.1",
                 "beautifulsoup4==4.12.3"
             ]
             
@@ -64,7 +65,9 @@ def main():
         print("🚂 Railway environment detected!")
         # In Railway, force ML imports to be available immediately
         os.environ["DEFER_ML_IMPORTS"] = "0"
+        os.environ["FORCE_RAILWAY_INIT"] = "1"
         print("🔧 Forcing ML imports in Railway - vector database will initialize immediately")
+        print("🔧 Setting FORCE_RAILWAY_INIT=1 for aggressive initialization")
     else:
         # Set environment variable to defer heavy imports for local development
         os.environ["DEFER_ML_IMPORTS"] = "1"

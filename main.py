@@ -90,41 +90,127 @@ async def healthz():
 async def railway_health():
     """Railway-specific health check that forces vector database initialization."""
     try:
+        print(f"🔍 Railway health check - Environment variables:")
+        print(f"   RAILWAY_ENVIRONMENT: {os.getenv('RAILWAY_ENVIRONMENT')}")
+        print(f"   RAILWAY_PROJECT_ID: {os.getenv('RAILWAY_PROJECT_ID')}")
+        print(f"   MILVUS_URI: {os.getenv('MILVUS_URI', 'NOT SET')[:50]}...")
+        print(f"   MILVUS_API_KEY: {'SET' if os.getenv('MILVUS_API_KEY') else 'NOT SET'}")
+        print(f"   DEFER_ML_IMPORTS: {os.getenv('DEFER_ML_IMPORTS')}")
+        print(f"   Current _HAS_VECTOR_DB: {_HAS_VECTOR_DB}")
+        print(f"   Current milvus_collection: {milvus_collection is not None}")
+        
         # Force vector database initialization in Railway
         if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID"):
-            print("🚂 Railway health check - forcing vector DB initialization...")
+            print("🚂 Railway environment detected - forcing vector DB initialization...")
             
             # Ensure ML imports are available
             if not _HAS_VECTOR_DB:
                 try:
+                    print("📦 Importing ML dependencies...")
                     from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
                     from sentence_transformers import SentenceTransformer
                     _HAS_VECTOR_DB = True
                     print("✅ ML imports enabled for Railway health check")
                 except Exception as e:
+                    print(f"❌ ML imports failed: {e}")
                     return {"status": "error", "message": f"ML imports failed: {e}"}
             
             # Initialize vector database
+            print("🔄 Calling ensure_vector_db_initialized()...")
             ensure_vector_db_initialized()
+            
+            print(f"🔍 After initialization - milvus_collection: {milvus_collection is not None}")
+            
             if milvus_collection:
                 return {
                     "status": "healthy",
                     "railway": True,
                     "vector_database": "initialized",
-                    "milvus_collection": True
+                    "milvus_collection": True,
+                    "collection_name": milvus_collection.name if milvus_collection else None
                 }
             else:
                 return {
                     "status": "warning",
                     "railway": True,
                     "vector_database": "failed_to_initialize",
-                    "milvus_collection": False
+                    "milvus_collection": False,
+                    "error": "Collection not available after initialization"
                 }
         else:
             return {"status": "ok", "railway": False}
             
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        print(f"❌ Railway health check failed: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "message": str(e), "traceback": traceback.format_exc()}
+
+@app.post("/force-vector-init")
+async def force_vector_init():
+    """Force vector database initialization - useful for debugging."""
+    try:
+        print("🚀 Force vector database initialization requested...")
+        
+        # Check current state
+        print(f"🔍 Current state:")
+        print(f"   _HAS_VECTOR_DB: {_HAS_VECTOR_DB}")
+        print(f"   milvus_collection: {milvus_collection is not None}")
+        print(f"   MILVUS_URI: {os.getenv('MILVUS_URI', 'NOT SET')[:50]}...")
+        print(f"   MILVUS_API_KEY: {'SET' if os.getenv('MILVUS_API_KEY') else 'NOT SET'}")
+        
+        # Force ML imports if needed
+        if not _HAS_VECTOR_DB:
+            print("📦 Forcing ML imports...")
+            try:
+                # Check for marshmallow version compatibility first
+                import marshmallow
+                if not hasattr(marshmallow, '__version_info__'):
+                    print("⚠️ Marshmallow version incompatibility detected")
+                    print("   Installing compatible version...")
+                    import subprocess
+                    import sys
+                    subprocess.check_call([
+                        sys.executable, "-m", "pip", "install", "marshmallow==3.20.1", "--force-reinstall"
+                    ])
+                    print("✅ Marshmallow updated")
+                
+                from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
+                from sentence_transformers import SentenceTransformer
+                global _HAS_VECTOR_DB
+                _HAS_VECTOR_DB = True
+                print("✅ ML imports forced successfully")
+            except Exception as e:
+                print(f"❌ Forced ML imports failed: {e}")
+                print(f"   Error type: {type(e).__name__}")
+                return {"status": "error", "message": f"Forced ML imports failed: {e}"}
+        
+        # Force vector database initialization
+        print("🔄 Forcing vector database initialization...")
+        ensure_vector_db_initialized()
+        
+        # Check result
+        if milvus_collection:
+            print("✅ Vector database initialized successfully!")
+            return {
+                "status": "success",
+                "message": "Vector database initialized successfully",
+                "collection_name": milvus_collection.name,
+                "total_embeddings": milvus_collection.num_entities if hasattr(milvus_collection, 'num_entities') else "unknown"
+            }
+        else:
+            print("❌ Vector database initialization failed")
+            return {
+                "status": "error",
+                "message": "Vector database initialization failed",
+                "milvus_collection": None
+            }
+            
+    except Exception as e:
+        print(f"❌ Force initialization failed: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "message": str(e), "traceback": traceback.format_exc()}
 
 @app.get("/api/status")
 async def status():
@@ -3243,21 +3329,35 @@ async def _startup():
             print("   Vector database will be initialized on first use")
     
     # Force vector database initialization in Railway regardless of DEFER_ML_IMPORTS
-    if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID"):
+    if os.getenv("RAILWAY_ENVIRONMENT") == "production" or os.getenv("RAILWAY_PROJECT_ID") or os.getenv("FORCE_RAILWAY_INIT") == "1":
         print("🚂 Railway environment detected - forcing vector database initialization...")
         try:
             # Ensure ML imports are available
             if not _HAS_VECTOR_DB:
                 try:
+                    # Check for marshmallow version compatibility first
+                    import marshmallow
+                    if not hasattr(marshmallow, '__version_info__'):
+                        print("⚠️ Marshmallow version incompatibility detected")
+                        print("   Installing compatible version...")
+                        import subprocess
+                        import sys
+                        subprocess.check_call([
+                            sys.executable, "-m", "pip", "install", "marshmallow==3.20.1", "--force-reinstall"
+                        ])
+                        print("✅ Marshmallow updated")
+                    
                     from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
                     from sentence_transformers import SentenceTransformer
                     _HAS_VECTOR_DB = True
                     print("✅ ML imports enabled for Railway")
                 except Exception as e:
                     print(f"⚠️ Failed to enable ML imports: {e}")
+                    print(f"   Error type: {type(e).__name__}")
                     return
             
             # Initialize vector database
+            print("🔄 Forcing vector database initialization in Railway...")
             ensure_vector_db_initialized()
             if milvus_collection:
                 print("✅ Vector database initialized successfully in Railway!")
